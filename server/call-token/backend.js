@@ -1,6 +1,9 @@
 "use strict";
 const crypto = require("node:crypto");
 const { createMoments, MAX_PHOTO_BYTES } = require("./moments");
+const { MAX_ATTACHMENT_BYTES, attachmentType, validAttachment } = require("./attachments");
+const { createPhoneAuth, isEmailAccount, verifiedAccount } = require("./phone-auth");
+const { createPushOutbox, queueMessagePush } = require("./push-outbox");
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_VOICE_BYTES = 512 * 1024;
 const MAX_AVATAR_BYTES = 192 * 1024;
@@ -10,13 +13,20 @@ const API_METHODS = new Map([
   ["/api/rtc-token", ["POST"]], ["/api/call-invite", ["POST"]],
   ["/api/message-notify", ["POST"]], ["/api/group-delete", ["POST"]],
   ["/api/media", ["GET", "PUT"]], ["/api/voice", ["GET", "PUT"]], ["/api/avatar", ["GET", "PUT"]],
+  ["/api/attachment", ["GET", "PUT"]],
+  ["/api/friends/lookup", ["POST"]],
   ["/api/moments", ["GET", "PUT"]], ["/api/moment", ["GET", "POST", "DELETE"]], ["/api/moment-photo", ["GET"]]
 ]);
+const PHONE_AUTH_METHODS = ["login", "register", "reset"];
+for (const action of PHONE_AUTH_METHODS) API_METHODS.set(`/api/phone-auth/${action}`, ["POST"]);
+API_METHODS.set("/api/phone-auth/status", ["GET"]);
 const hash = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const segment = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
-class ApiError extends Error { constructor(status, code) { super(code); this.status = status; } }
-function requireValue(condition, status = 400, code = "invalid-request") {
-  if (!condition) throw new ApiError(status, code);
+class ApiError extends Error {
+  constructor(status, code, retryAfter) { super(code); this.status = status; this.retryAfter = retryAfter; }
+}
+function requireValue(condition, status = 400, code = "invalid-request", retryAfter) {
+  if (!condition) throw new ApiError(status, code, retryAfter);
 }
 function mediaPath(value) {
   const parts = typeof value === "string" ? value.split("/") : [];
@@ -73,24 +83,37 @@ function send(res, status, body, type = "application/json; charset=utf-8", cache
 }
 
 /** Dependency injection keeps authorization tests off live Firebase. */
-function createBackend({ auth, db, messaging, mintToken, storage = null, now = Date.now, dailyUploadBytes = 32 * 1024 * 1024 }) {
+function createBackend({ auth, db, messaging, mintToken, storage = null, now = Date.now,
+  dailyUploadBytes = 32 * 1024 * 1024, phoneAuthEnabled = false, legacyEmailAccess = false }) {
   const windows = new Map(), expiryTimers = new Map(); let lastSweep = 0;
   const groupDeletions = new Map();
+  const phoneAuth = createPhoneAuth({ auth, db, now, requireValue });
   const moments = createMoments({ db, storage, now, dailyUploadBytes, hash, segment, validImage, requireValue, contactAllowed, pushOnce });
+  const outbox = createPushOutbox({ db, now, expireCall, onError: () => process.stderr.write("Push delivery will retry.\n"),
+    async deliver(job) {
+      if (job.kind === "message") return notifyMessage({ conversationId: job.conversationId, messageId: job.targetId }, job.senderUid);
+      try { await invite({ callId: job.targetId }, job.senderUid); }
+      catch (error) {
+        if (error.status !== 409 || error.message !== "call-not-ready") throw error;
+        await expireCall(job.targetId);
+      }
+    },
+  });
   async function contactAllowed(first, second, tx) {
     const refs = [db.doc(`users/${first}/blocked/${second}`), db.doc(`users/${second}/blocked/${first}`)];
     const blocks = await Promise.all(refs.map(ref => tx ? tx.get(ref) : ref.get()));
     return blocks.every(block => !block.exists);
   }
-  async function member(conversationId, uid) {
-    const parent = await db.doc(`conversations/${conversationId}`).get(), data = parent.data();
+  async function member(conversationId, uid, transaction) {
+    const read = path => transaction ? transaction.get(db.doc(path)) : db.doc(path).get();
+    const parent = await read(`conversations/${conversationId}`), data = parent.data();
     requireValue(parent.exists && Array.isArray(data.participantIds) && data.participantIds.includes(uid), 403, "forbidden");
     requireValue(!data.lifecycle || data.lifecycle === "active", 409, "group-deleting");
     if (data.type === "direct") {
       requireValue(data.participantIds.length === 2 && new Set(data.participantIds).size === 2, 403, "forbidden");
     } else {
       requireValue(data.type === "group", 403, "forbidden");
-      const snapshot = await db.doc(`conversations/${conversationId}/members/${uid}`).get();
+      const snapshot = await read(`conversations/${conversationId}/members/${uid}`);
       requireValue(snapshot.exists && snapshot.data().userId === uid, 403, "forbidden");
     }
     return data;
@@ -150,7 +173,26 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
     if (windows.size > 5000) for (const [id, window] of windows) if (window.until < time) windows.delete(id);
     const window = windows.get(key);
     if (!window || time >= window.until) { windows.set(key, { until: time + 60_000, count: 1 }); return; }
-    requireValue(++window.count <= (kind === "media" ? 30 : 120), 429, "rate-limited");
+    const limit = kind === "friend-lookup" ? 6 : kind === "media" ? 30 : 120;
+    requireValue(++window.count <= limit, 429, "rate-limited", Math.ceil((window.until - time) / 1000));
+  }
+  async function lookupFriend(uid, phone) {
+    requireValue(typeof phone === "string" && /^\+[1-9][0-9]{7,14}$/.test(phone), 400, "invalid-phone");
+    rateLimit(uid, "friend-lookup");
+    let account;
+    try { account = await auth.getUserByPhoneNumber(phone); }
+    catch (error) {
+      if (error.code === "auth/user-not-found") return { user: null };
+      throw error;
+    }
+    if (account.uid === uid || account.disabled || isEmailAccount(account)
+        || account.customClaims?.utechatPhone !== true) return { user: null };
+    const [profile, allowed] = await Promise.all([
+      db.doc(`publicProfiles/${account.uid}`).get(), contactAllowed(uid, account.uid)
+    ]);
+    const data = profile.data();
+    if (!allowed || typeof data?.displayName !== "string") return { user: null };
+    return { user: { id: account.uid, displayName: data.displayName, photoUrl: data.photoUrl || null } };
   }
   async function acceptedCall(callId, uid) {
     requireValue(segment(callId));
@@ -213,7 +255,9 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
   async function pushOnce(eventId, recipientUid, data, ttl) {
     // Device tokens from older APKs can still exist before the recipient verifies.
     try {
-      if (!(await auth.getUser(recipientUid)).emailVerified) return;
+      const account = await auth.getUser(recipientUid);
+      const phoneAccount = !!account.phoneNumber && account.customClaims?.utechatPhone === true && !isEmailAccount(account);
+      if (account.disabled || !(phoneAccount || (legacyEmailAccess && account.emailVerified === true))) return;
     } catch (error) {
       if (error.code === "auth/user-not-found") return;
       throw error;
@@ -221,27 +265,30 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
     const ref = db.doc(`backendEvents/${hash(`${eventId}:${recipientUid}`)}`), attemptId = crypto.randomUUID();
     const claimed = await db.runTransaction(async (tx) => {
       const snapshot = await tx.get(ref), previous = snapshot.data();
-      if (previous?.sentAt || previous?.leaseUntil > now()) return false;
-      tx.set(ref, { attemptId, leaseUntil: now() + 60_000 }); return true;
+      if (previous?.sentAt) return null;
+      requireValue(!(previous?.leaseUntil > now()), 503, "push-in-progress");
+      const accepted = previous?.accepted || [];
+      tx.set(ref, { attemptId, leaseUntil: now() + (data.eventType === "call" ? 10_000 : 60_000), accepted });
+      return accepted;
     });
     if (!claimed) return;
+    const accepted = new Set(claimed);
     try {
       const devices = await db.collection(`users/${recipientUid}/deviceTokens`).limit(20).get();
       const valid = devices.docs.filter((doc) => typeof doc.data().token === "string");
       const message = data.eventType === "message";
       const muted = (device) => message && device.platform === "web" &&
         Array.isArray(device.mutedChats) && device.mutedChats.includes(data.conversationId);
-      const eligible = valid.filter((doc) => !muted(doc.data()) &&
+      const eligible = valid.filter((doc) => !accepted.has(hash(doc.data().token)) && !muted(doc.data()) &&
         (data.eventType !== "moment-revoked" || doc.data().platform !== "web"));
       const webMessage = (doc) => message && doc.data().platform === "web";
-      const { preview, senderName, conversationTitle, ...generic } = data;
+      const { preview, senderName, conversationTitle, messageType, ...generic } = data;
       const deliveries = [
         { docs: eligible.filter((doc) => !webMessage(doc)), payload: data },
         { docs: eligible.filter((doc) => webMessage(doc) && doc.data().showPreview === true),
           payload: { ...data, showPreview: "true" } },
         { docs: eligible.filter((doc) => webMessage(doc) && doc.data().showPreview !== true), payload: generic }
       ];
-      let acceptedDevices = 0;
       let retry = false;
       for (const { docs, payload } of deliveries) {
         if (!docs.length) continue;
@@ -251,7 +298,7 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
         for (let i = 0; i < result.responses.length; i++) {
           const response = result.responses[i];
           if (response.success) {
-            acceptedDevices++;
+            accepted.add(hash(docs[i].data().token));
             continue;
           }
           if (["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(response.error?.code))
@@ -259,15 +306,16 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
         }
       }
       if (retry) throw new ApiError(503, "push-unavailable");
-      requireValue(acceptedDevices > 0 || (valid.length > 0 && eligible.length === 0), 503, "recipient-device-unavailable");
+      requireValue(accepted.size > 0 || (valid.length > 0 && eligible.length === 0), 503, "recipient-device-unavailable");
       await db.runTransaction(async (tx) => {
         const current = await tx.get(ref);
         if (current.data()?.attemptId !== attemptId) return;
-        tx.set(ref, { sentAt: now(), acceptedDevices });
+        tx.set(ref, { sentAt: now(), acceptedDevices: accepted.size });
       });
     } catch (error) {
       await db.runTransaction(async (tx) => {
-        const current = await tx.get(ref); if (current.data()?.attemptId === attemptId) tx.set(ref, { leaseUntil: 0 });
+        const current = await tx.get(ref);
+        if (current.data()?.attemptId === attemptId) tx.set(ref, { leaseUntil: 0, accepted: [...accepted] });
       });
       throw error;
     }
@@ -291,7 +339,9 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
     requireValue(parent.exists && message.exists, 404, "not-found"); const data = message.data();
     requireValue(data.senderId === uid, 403, "forbidden");
     if (data.type === "recalled") return;
-    requireValue(Number.isFinite(data.sentAt) && data.sentAt >= now() - 24 * 60 * 60_000 && data.sentAt <= now() + 60_000, 409, "event-expired");
+    const messageTtl = 24 * 60 * 60_000;
+    const remaining = data.sentAt + messageTtl - now();
+    requireValue(Number.isFinite(data.sentAt) && remaining > 0 && data.sentAt <= now() + 60_000, 409, "event-expired");
     const group = parent.data().type === "group";
     let recipients = parent.data().participantIds;
     if (group) {
@@ -307,18 +357,20 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
         eventType: "message", conversationId: body.conversationId, messageId: body.messageId,
         senderName: String(data.senderName || "UTEChat").slice(0, 80), conversationType: group ? "group" : "direct",
         conversationTitle: group ? String(parent.data().groupName || "Nhóm UTEChat").slice(0, 80) : "",
+        messageType: String(data.type || "text"),
         preview: data.type === "image" ? "[Hình ảnh]" : String(data.content || "Tin nhắn mới").slice(0, 300),
-        }, 24 * 60 * 60_000);
+        }, Math.min(messageTtl, remaining));
       } catch (error) {
         retryError = error;
       }
     }
     if (retryError) throw retryError;
   }
-  async function upload(path, uid, bytes, contentType) {
+  async function upload(path, uid, bytes, contentType, fileName) {
     requireValue(storage, 503, "media-not-configured"); const parts = mediaPath(path);
     requireValue(parts.ownerUid === uid, 403, "forbidden"); await member(parts.conversationId, uid);
-    requireValue(validImage(bytes, contentType), 400, "invalid-image");
+    if (fileName !== undefined) requireValue(attachmentType(fileName) === contentType && validAttachment(bytes, contentType), 400, "invalid-attachment");
+    else requireValue(validImage(bytes, contentType), 400, "invalid-image");
     const digest = hash(bytes), ref = db.doc(`backendMedia/${hash(path)}`);
     const quota = db.doc(`backendUsage/${hash(uid)}_${new Date(now()).toISOString().slice(0, 10)}`);
     const existing = await db.runTransaction(async (tx) => {
@@ -330,11 +382,14 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
         requireValue(await contactAllowed(...parent.data().participantIds, tx), 403, "contact-unavailable");
       }
       if (saved.exists) {
-        requireValue(saved.data().sha256 === digest && saved.data().contentType === contentType, 409, "immutable-object"); return saved.data();
+        requireValue(saved.data().sha256 === digest && saved.data().contentType === contentType
+          && saved.data().fileName === fileName, 409, "immutable-object");
+        return saved.data();
       }
       const used = usage.data()?.bytes || 0;
       requireValue(used + bytes.length <= dailyUploadBytes, 429, "daily-upload-limit");
       const record = { path, contentType, size: bytes.length, sha256: digest, ready: false, createdAt: now() };
+      if (fileName !== undefined) record.fileName = fileName;
       tx.set(ref, record); tx.set(quota, { bytes: used + bytes.length }); return record;
     });
     if (!existing.ready) {
@@ -348,16 +403,44 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
     }
     return { path, size: bytes.length, contentType };
   }
-  async function download(path, uid) {
+  async function publishAttachment(path, uid) {
+    const { conversationId, messageId } = mediaPath(path);
+    const conversation = db.doc(`conversations/${conversationId}`);
+    const message = conversation.collection("messages").doc(messageId);
+    return db.runTransaction(async tx => {
+      const parent = await member(conversationId, uid, tx);
+      if (parent.type === "direct") requireValue(await contactAllowed(...parent.participantIds, tx), 403, "contact-unavailable");
+      const [record, saved, profile] = await Promise.all([tx.get(db.doc(`backendMedia/${hash(path)}`)), tx.get(message),
+        tx.get(db.doc(`publicProfiles/${uid}`))]);
+      const attachment = record.data();
+      requireValue(attachment?.ready && attachment.path === path && attachmentType(attachment.fileName) === attachment.contentType, 409, "attachment-not-ready");
+      if (saved.exists) {
+        requireValue(saved.data().senderId === uid && saved.data().type === "file" && saved.data().mediaPath === path,
+          409, "immutable-message");
+      } else {
+        requireValue(typeof profile.data()?.displayName === "string", 403, "profile-required");
+        const sentAt = Math.max(now(), (parent.lastMessageAt || 0) + 1);
+        tx.set(message, { senderId: uid, senderName: profile.data().displayName, type: "file",
+          content: attachment.fileName, fileName: attachment.fileName, fileSize: attachment.size,
+          mediaPath: path, contentType: attachment.contentType, createdAt: sentAt, sentAt, readBy: [uid] });
+        tx.update(conversation, { lastMessage: attachment.fileName, lastMessageType: "file",
+          lastMessageId: messageId, lastMessageSenderId: uid, lastMessageAt: sentAt, updatedAt: sentAt });
+        queueMessagePush(db, tx, conversationId, messageId, uid, now());
+      }
+      return { path, size: attachment.size, contentType: attachment.contentType };
+    });
+  }
+  async function download(path, uid, type = "image") {
     requireValue(storage, 503, "media-not-configured"); const parts = mediaPath(path); await member(parts.conversationId, uid);
     const [record, message] = await Promise.all([db.doc(`backendMedia/${hash(path)}`).get(),
       db.doc(`conversations/${parts.conversationId}/messages/${parts.messageId}`).get()]);
-    requireValue(record.exists && record.data().ready, 404, "not-found");
+    requireValue(record.exists && record.data().ready && (type === "file") === !!record.data().fileName, 404, "not-found");
     requireValue(message.data()?.type !== "recalled", 404, "not-found");
-    requireValue(uid === parts.ownerUid || (message.exists && message.data().type === "image"
+    requireValue((type === "image" && uid === parts.ownerUid) || (message.exists && message.data().type === type
       && message.data().mediaPath === path && message.data().senderId === parts.ownerUid), 403, "forbidden");
     const bytes = await storage.download(path), metadata = record.data();
-    requireValue(bytes.length === metadata.size && hash(bytes) === metadata.sha256 && validImage(bytes, metadata.contentType), 502, "invalid-media");
+    requireValue(bytes.length === metadata.size && hash(bytes) === metadata.sha256
+      && (type === "file" ? validAttachment(bytes, metadata.contentType) : validImage(bytes, metadata.contentType)), 502, "invalid-media");
     return { bytes, contentType: metadata.contentType };
   }
   // Short voice notes fit inside one private Firestore document. The client can
@@ -453,19 +536,42 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
         return res.end();
       }
       if (req.method === "GET" && url.pathname === "/healthz") return send(res, 200,
-        { status: "configured", apiVersion: 1, media: !!storage, voice: true, moments: !!storage });
+        { status: "configured", apiVersion: 1, media: !!storage, voice: true, moments: !!storage, pushOutbox: true });
+      if (req.method === "GET" && url.pathname === "/api/phone-auth/status") return send(res, 200, { enabled: phoneAuthEnabled });
       const voice = url.pathname === "/api/voice";
+      const attachment = url.pathname === "/api/attachment";
       const avatar = url.pathname === "/api/avatar";
       if (avatar && req.method === "GET") {
         return send(res, 200, await downloadAvatar(url.searchParams.get("uid")), "image/jpeg", "public, max-age=300");
       }
       requireValue(methods?.includes(req.method), 404, "not-found"); const authorization = req.headers.authorization || "";
+      const phoneAction = url.pathname.startsWith("/api/phone-auth/") ? url.pathname.split("/").at(-1) : null;
+      if (phoneAction) {
+        requireValue(phoneAuthEnabled, 503, "phone-auth-unavailable");
+        rateLimit(`phone-auth:${req.socket.remoteAddress}`, "api");
+        if (phoneAction === "login") {
+          const input = await readJson(req);
+          requireValue(input && typeof input === "object" && !Array.isArray(input));
+          return send(res, 200, await phoneAuth.login(input));
+        }
+      }
       requireValue(authorization.startsWith("Bearer ") && authorization.length < 8192, 401, "unauthorized");
       let user;
       try { user = await auth.verifyIdToken(authorization.slice(7), true); } catch (_) { throw new ApiError(401, "unauthorized"); }
-      requireValue(user.email_verified === true, 403, "email-unverified");
+      if (phoneAction) {
+        const input = await readJson(req);
+        requireValue(input && typeof input === "object" && !Array.isArray(input));
+        return send(res, 200, await phoneAuth.update(phoneAction, user, input));
+      }
+      const legacyAccount = legacyEmailAccess && user.email_verified === true && user.firebase?.sign_in_provider !== "phone";
+      requireValue(verifiedAccount(user) || legacyAccount, 403, "phone-session-required");
+      if (url.pathname === "/api/friends/lookup") {
+        requireValue(verifiedAccount(user), 403, "phone-session-required");
+        const input = await readJson(req, 256);
+        return send(res, 200, await lookupFriend(user.uid, input?.phone));
+      }
       const momentImage = url.pathname === "/api/moment-photo" || (url.pathname === "/api/moments" && req.method === "PUT");
-      rateLimit(user.uid, url.pathname === "/api/media" || voice || avatar || momentImage ? "media" : "api");
+      rateLimit(user.uid, url.pathname === "/api/media" || voice || attachment || avatar || momentImage ? "media" : "api");
       if (url.pathname === "/api/moments") {
         if (req.method === "GET") return send(res, 200,
           await moments.list(user.uid, url.searchParams.get("view") || "received", url.searchParams.get("before")));
@@ -509,16 +615,35 @@ function createBackend({ auth, db, messaging, mintToken, storage = null, now = D
         requireValue(parts.ownerUid === user.uid, 403, "forbidden"); await member(parts.conversationId, user.uid);
         return send(res, 200, await upload(path, user.uid, await readBody(req, MAX_IMAGE_BYTES), req.headers["content-type"]));
       }
+      if (attachment) {
+        const path = url.searchParams.get("path"), parts = mediaPath(path);
+        if (req.method === "GET") {
+          const result = await download(path, user.uid, "file");
+          res.setHeader("Content-Disposition", "attachment");
+          return send(res, 200, result.bytes, result.contentType);
+        }
+        requireValue(parts.ownerUid === user.uid && !parts.messageId.startsWith("call_"), 403, "forbidden");
+        const name = url.searchParams.get("name"), type = req.headers["content-type"];
+        requireValue(type && type === attachmentType(name), 400, "invalid-attachment");
+        await member(parts.conversationId, user.uid);
+        await upload(path, user.uid, await readBody(req, MAX_ATTACHMENT_BYTES), type, name);
+        return send(res, 200, await publishAttachment(path, user.uid));
+      }
       const body = await readJson(req); requireValue(body && typeof body === "object" && !Array.isArray(body));
       if (url.pathname === "/api/rtc-token") return send(res, 200, mintToken(await acceptedCall(body.callId, user.uid), user.uid));
       if (url.pathname === "/api/group-delete") { await deleteGroup(body.conversationId, user.uid); return send(res, 200, { ok: true }); }
       if (url.pathname === "/api/call-invite") await invite(body, user.uid); else await notifyMessage(body, user.uid);
       return send(res, 200, { ok: true });
     } catch (error) {
-      if (!res.headersSent) send(res, error instanceof ApiError ? error.status : 503,
-        { error: error instanceof ApiError ? error.message : "service-unavailable" }); else res.destroy();
+      if (res.headersSent) return res.destroy();
+      const retryAfter = error instanceof ApiError ? error.retryAfter : undefined;
+      if (retryAfter) res.setHeader("Retry-After", String(retryAfter));
+      send(res, error instanceof ApiError ? error.status : 503,
+        { error: error instanceof ApiError ? error.message : "service-unavailable",
+          ...(retryAfter ? { retryAfter } : {}) });
     }
   }
-  return { handle, expireCall, sweep, close() { for (const timer of expiryTimers.values()) clearTimeout(timer); expiryTimers.clear(); } };
+  return { handle, expireCall, sweep, flushPushOutbox: outbox.flush,
+    close() { for (const timer of expiryTimers.values()) clearTimeout(timer); expiryTimers.clear(); } };
 }
 module.exports = { createBackend, ApiError, mediaPath, validImage, MAX_IMAGE_BYTES };

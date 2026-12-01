@@ -30,7 +30,7 @@ function fakeDb(initial) {
       get: async () => ({ docs: [...rows.keys()]
         .filter(key => key.startsWith(path + "/") && key.split("/").length === path.split("/").length + 1)
         .filter(key => filters.every(([field, op, value]) => op === '>=' ? rows.get(key)[field] >= value
-          : op === '<' ? rows.get(key)[field] < value : rows.get(key)[field] === value))
+          : op === '<=' ? rows.get(key)[field] <= value : op === '<' ? rows.get(key)[field] < value : rows.get(key)[field] === value))
         .filter(key => !after || compare(sortedValues(key), after) > 0)
         .sort((a, b) => compare(sortedValues(a), sortedValues(b))).slice(0, max).map(snapshot) })
     };
@@ -66,11 +66,19 @@ async function fixture(t,options={}) {
   const backend=createBackend({db,now:()=>TIME,
     auth:{
       async verifyIdToken(token){
-        if(token==="unverified-alice")return{uid:"alice",email_verified:false};
+        if(token==="legacy-alice" || token==="legacy-otp-alice")return{uid:"alice",email:"alice@example.test",email_verified:true,
+          firebase:{sign_in_provider:token==="legacy-alice" ? "password" : "phone"}};
         if(!["alice","bob","mallory"].includes(token))throw Error();
-        return{uid:token,email_verified:true};
+        return{uid:token,phone_number:"+16505550101",utechatPhone:true,firebase:{sign_in_provider:"custom"}};
       },
-      async getUser(uid){return{emailVerified:!(options.unverifiedRecipients||[]).includes(uid)};},
+      async getUser(uid){return (options.unverifiedRecipients || []).includes(uid)
+        ? { email: "legacy@example.test", emailVerified: true }
+        : { phoneNumber: "+16505550101", customClaims: { utechatPhone: true } };},
+      async getUserByPhoneNumber(phone) {
+        const account = options.phoneAccounts?.[phone];
+        if (!account) throw Object.assign(new Error("unknown phone"), { code: "auth/user-not-found" });
+        return account;
+      },
     },
     messaging:{async sendEachForMulticast(data){pushes.push(data);return{responses:data.tokens.map(()=>({success:true}))};}},
     mintToken(call,uid){tokenCalls++;return{token:"test-rtc-token",uid:call.rtcUidByUser[uid]};},
@@ -108,6 +116,187 @@ test("browser preflight permits UTEChat origins and leaves API authentication in
   assert.equal(anonymous.status,401);
   assert.equal(anonymous.headers.get("access-control-allow-origin"),trusted);
 });
+
+test("phone lookup requires a verified session, returns only public fields and limits repeated searches", async t => {
+  const { request } = await fixture(t, {
+    rows: { "publicProfiles/bob": { displayName: "Bob", photoUrl: "avatar", phone: "private" } },
+    phoneAccounts: {
+      "+84900000001": { uid: "bob", customClaims: { utechatPhone: true } },
+      "+84900000002": { uid: "alice", customClaims: { utechatPhone: true } },
+      "+84900000003": { uid: "bob" },
+      "+84900000004": { uid: "bob", disabled: true, customClaims: { utechatPhone: true } },
+    },
+  });
+  const route = "/api/friends/lookup";
+  assert.equal((await request(route, null, { phone: "+84900000001" })).status, 401);
+  assert.equal((await request(route, "legacy-alice", { phone: "+84900000001" })).status, 403);
+  assert.equal((await request(route, "alice", { phone: "+8490" })).status, 400);
+  assert.deepEqual(await request(route, "alice", { phone: "+84900000001" }),
+    { status: 200, body: { user: { id: "bob", displayName: "Bob", photoUrl: "avatar" } } });
+  for (const phone of ["+84900000002", "+84900000003", "+84900000004", "+84900000005", "+84900000006"]) {
+    assert.deepEqual(await request(route, "alice", { phone }), { status: 200, body: { user: null } });
+  }
+  assert.equal((await request(route, "alice", { phone: "+84900000001" })).status, 429);
+});
+
+test("phone lookup conceals targets blocked in either direction", async t => {
+  const { request, db } = await fixture(t, {
+    rows: { "publicProfiles/bob": { displayName: "Bob" } },
+    phoneAccounts: { "+84900000001": { uid: "bob", customClaims: { utechatPhone: true } } },
+  });
+  for (const path of ["users/alice/blocked/bob", "users/bob/blocked/alice"]) {
+    db.rows.set(path, {});
+    assert.deepEqual(await request("/api/friends/lookup", "alice", { phone: "+84900000001" }),
+      { status: 200, body: { user: null } });
+    db.rows.delete(path);
+  }
+});
+
+test("phone authentication is disabled unless the server explicitly enables it", async t => {
+  const { request } = await fixture(t);
+  assert.deepEqual(await request("/api/phone-auth/status", null, null, "GET"),
+    { status: 200, body: { enabled: false } });
+  assert.equal((await request("/api/phone-auth/login", null, {})).status, 503);
+});
+
+test("OTP proofs can set or reset phone passwords without unlocking chat", async t => {
+  const phone = "+16505550101", uid = "phone-user";
+  const legacyPhone = "+16505550102";
+  const account = { uid, phoneNumber: phone };
+  const legacy = { uid: "alice", email: "alice@example.test", emailVerified: true, phoneNumber: legacyPhone, customClaims: { utechatPhone: true } };
+  const accounts = [account, legacy];
+  const start = Math.floor(TIME / 1000);
+  let millis = TIME, revocations = 0;
+  const claims = (user, provider, date) => ({ uid: user.uid, phone_number: user.phoneNumber, email: user.email,
+    firebase: { sign_in_provider: provider }, email_verified: user.emailVerified, auth_time: date, ...user.customClaims });
+  const { db, request } = await fixture(t, { backend: { phoneAuthEnabled: true, now: () => millis, auth: {
+    async verifyIdToken(token) {
+      if (token === "signup-otp") return claims(account, "phone", start);
+      if (token === "reset-otp") return claims(account, "phone", start + 1);
+      if (token === "next-otp") return claims(account, "phone", start + 2);
+      if (token === "ready") return claims(account, "custom", start);
+      if (token === "linked-email") return claims(legacy, "password", start);
+      if (token === "linked-otp") return claims(legacy, "phone", start + 2);
+      if (token === "linked-custom") return claims(legacy, "custom", start);
+      throw new Error("unknown test token");
+    },
+    async getUser(uid) { return accounts.find(user => user.uid === uid); },
+    async getUserByPhoneNumber(number) {
+      const user = accounts.find(candidate => candidate.phoneNumber === number);
+      if (!user) throw Object.assign(new Error("not found"), { code: "auth/user-not-found" });
+      return user;
+    },
+    async setCustomUserClaims(uid, customClaims) { Object.assign(await this.getUser(uid), { customClaims }); },
+    async updateUser(uid, data) { Object.assign(await this.getUser(uid), data); },
+    async revokeRefreshTokens(uid) { assert.equal(uid, account.uid); revocations++; },
+    async createCustomToken(uid, extra) { assert.deepEqual(extra, { utechatPhone: true }); return "session-" + uid; }
+  } } });
+  const action = (name, token, fields) => request("/api/phone-auth/" + name, token, fields);
+  const login = (password, number = phone) => action("login", null, { phone: number, password });
+  const first = "first-password-33", next = "next-password-66";
+  assert.equal((await action("register", null, { password: first })).status, 401);
+  assert.equal((await action("register", "signup-otp", { displayName: "Phone User", password: first })).status, 200);
+  assert.equal(db.rows.get("users/" + uid).email, "");
+  assert.equal(db.rows.get("publicProfiles/" + uid).displayName, "Phone User");
+  assert.equal((await request("/api/rtc-token", "signup-otp", { callId: "call1" })).status, 403);
+  assert.equal((await request("/api/rtc-token", "ready", { callId: "call1" })).body.error, "forbidden");
+  assert.deepEqual(await login(first), { status: 200, body: { token: "session-" + uid } });
+  assert.equal((await login(next)).status, 401);
+  assert.equal((await action("register", "signup-otp", { displayName: "Changed", password: next })).status, 409);
+  assert.equal((await action("reset", "ready", { password: next })).status, 403);
+  millis += 2_000;
+  assert.equal((await action("reset", "reset-otp", { password: next })).status, 200);
+  assert.equal(revocations, 1);
+  assert.equal((await action("reset", "reset-otp", { password: "different-123" })).status, 409);
+  assert.equal((await action("reset", "next-otp", { password: first })).body.error, "phone-password-reused");
+  assert.equal((await login(first)).status, 401);
+  assert.equal((await login(next)).status, 200);
+  db.rows.set("backendPhoneCredentials/alice", { ...db.rows.get("backendPhoneCredentials/" + uid), phone: legacyPhone });
+  assert.equal((await action("link", "linked-otp", { password: first, emailProof: "linked-email" })).status, 404);
+  assert.equal((await action("register", "linked-otp", { password: next, displayName: "Legacy" })).status, 409);
+  assert.equal((await action("reset", "linked-otp", { password: next })).status, 409);
+  assert.equal((await request("/api/rtc-token", "linked-custom", { callId: "call1" })).status, 403);
+  assert.equal(db.rows.get("publicProfiles/alice").displayName, "Alice");
+  assert.equal((await login(next, legacyPhone)).status, 401);
+  for (let attempt = 0; attempt < 6; attempt++) assert.equal((await login(first)).status, 401);
+  assert.equal((await login(next)).status, 429);
+  millis += 15 * 60_000;
+  assert.equal((await login(next)).status, 200);
+});
+
+test("attachments publish once and downloads require current conversation access", async t => {
+  const f = await fixture(t);
+  const path = "conversations/chat/alice/attachment1";
+  const route = `/api/attachment?path=${encodeURIComponent(path)}`;
+  const upload = (uid, bytes, name = "Bài tập.pdf", type = "application/pdf") =>
+    f.request(`${route}&name=${encodeURIComponent(name)}`, uid, bytes, "PUT", type);
+  const pdf = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
+  assert.equal((await upload("bob", pdf)).status, 403);
+  assert.equal((await upload("alice", PNG)).status, 400);
+  assert.equal((await upload("alice", pdf, "../file.pdf")).status, 400);
+  assert.equal((await upload("alice", pdf, "file.exe")).status, 400);
+  assert.equal((await f.request(route, "bob", null, "GET")).status, 404);
+  const results = await Promise.all([upload("alice", pdf), upload("alice", pdf)]);
+  for (const result of results) assert.deepEqual(result, { status: 200,
+    body: { path, size: pdf.length, contentType: "application/pdf" } });
+  assert.equal(f.objects.size, 1);
+  const message = f.db.rows.get("conversations/chat/messages/attachment1");
+  assert.equal(message.fileName, "Bài tập.pdf");
+  assert.equal(message.type, "file");
+  assert.equal(message.fileSize, pdf.length);
+  assert.equal(f.db.rows.get("conversations/chat").lastMessageType, "file");
+  assert.equal((await upload("alice", pdf, "renamed.pdf")).status, 409);
+  assert.deepEqual((await f.request(route, "bob", null, "GET")).body, pdf);
+  assert.equal((await f.request(route, "mallory", null, "GET")).status, 403);
+  assert.equal((await f.request(`/api/media?path=${path}`, "bob", null, "GET")).status, 404);
+  f.db.rows.set("conversations/chat/messages/attachment1", { ...message, type: "recalled" });
+  assert.equal((await f.request(route, "alice", null, "GET")).status, 404);
+  assert.equal((await upload("alice", pdf)).status, 409);
+});
+
+test("attachments reject blocked senders and removed group members", async t => {
+  const f = await fixture(t, { rows: {
+    "conversations/group": { type: "group", participantIds: ["alice", "bob"] },
+    "conversations/group/members/alice": { userId: "alice" },
+    "conversations/group/members/bob": { userId: "bob" },
+    "users/bob/blocked/alice": {},
+  } });
+  const direct = "/api/attachment?path=conversations/chat/alice/attachment1&name=notes.txt";
+  const group = "/api/attachment?path=conversations/group/alice/attachment1";
+  const notes = Buffer.from("Ghi chú nhóm", "utf8");
+  assert.equal((await f.request(direct, "alice", notes, "PUT", "text/plain")).status, 403);
+  assert.equal((await f.request(`${group}&name=notes.txt`, "alice", notes, "PUT", "text/plain")).status, 200);
+  f.db.rows.delete("conversations/group/members/bob");
+  assert.equal((await f.request(group, "bob", null, "GET")).status, 403);
+});
+
+test("Word attachments preserve the original OOXML file and reject an unrelated ZIP", async t => {
+  const f = await fixture(t);
+  const route = "/api/attachment?path=conversations/chat/alice/word1";
+  const type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  // Minimal OOXML document containing the word UTEChat.
+  const word = Buffer.from(
+    "UEsDBBQAAAAIAAAAISh0JJxTxQAAAD4BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbJSQMU7EQAxFrxJNi3a8oqBASRqgBQou" +
+    "YE2cZMTYHo29S7g9ygJb0FH7/f++3L99VrJu4yI2hNW93gNYWonRolaSjcusjdEtalugYnrHheD2eLyDpOIkfvC9I4z9I814" +
+    "Kt49bU5iWWUIjYqF7uEb3F1DwFpLTuhZBc4y/bEcfgyxUbkwtuZqNxuXAGP/cqbW8kTdKzZ/RqYhwIe2CSZNJybxuIP/8uk8" +
+    "50TX/N5WmyYyy7JwidcLY5bfHXB52/gFAAD//wMAUEsDBBQAAAAIAAAAIShhey9DkAAAAPIAAAALAAAAX3JlbHMvLnJlbHOM" +
+    "zzEOAiEQBdCrkDnAzmphYYDKZluzFyAwuxCBIYBxvb2NxWosbH9+3s+XV4qmB87Nh9LElmJuCnzv5YzYrKdk2sCF8pbiwjWZ" +
+    "3gauKxZjb2YlPI7jCeveAC33ppicgjq5A4j5Wegfm5clWLqwvSfK/cfEVwPEbOpKXcGDq0P3joctRUAt8eOifgEAAP//AwBQ" +
+    "SwMEFAAAAAgAAAAhKFyOFPt/AAAAmQAAABEAAAB3b3JkL2RvY3VtZW50LnhtbETOMQ7CMAwF0KugHqCuGBiikAVxAzhASENT" +
+    "KY4j21XK7VHKwPK+/vClb5uZKWwYi552zEVMuw5JtRoACSmil5FqLDvmNzF6lZF4gUY8V6YQRdayYIbzNF0A/VoGZ5t50fzp" +
+    "WTvcUfd83G/Jq4VeunxYD38D+J9xXwAAAP//AwBQSwECFAAUAAAACAAAACEodCScU8UAAAA+AQAAEwAAAAAAAAAAAAAAAAAA" +
+    "AAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUABQAAAAIAAAAIShhey9DkAAAAPIAAAALAAAAAAAAAAAAAAAAAPYAAABfcmVs" +
+    "cy8ucmVsc1BLAQIUABQAAAAIAAAAIShcjhT7fwAAAJkAAAARAAAAAAAAAAAAAAAAAK8BAAB3b3JkL2RvY3VtZW50LnhtbFBL" +
+    "BQYAAAAAAwADALkAAABdAgAAAAA=", "base64");
+  const zip = Buffer.from(word);
+  const entry = Buffer.from("word/document.xml");
+  for (let offset = zip.indexOf(entry); offset >= 0; offset = zip.indexOf(entry, offset + entry.length)) {
+    Buffer.from("word/different.xml".slice(0, entry.length)).copy(zip, offset);
+  }
+  assert.equal((await f.request(route + "&name=test.docx", "alice", zip, "PUT", type)).status, 400);
+  assert.equal((await f.request(route + "&name=test.docx", "alice", word, "PUT", type)).status, 200);
+  assert.deepEqual((await f.request(route, "bob", null, "GET")).body, word);
+});
 test("Moments are private, deduplicated, and removable only by their author", async t => {
   const f = await fixture(t, { rows: {
     "friendships/alice_bob": { fromUid: "alice", toUid: "bob", status: "accepted" }
@@ -116,7 +305,7 @@ test("Moments are private, deduplicated, and removable only by their author", as
   const upload = { nonce: "first-capture", caption: "Xin chào", recipients: ["bob"], image: jpeg.toString("base64") };
   const put = (body = upload, uid = "alice") => f.request("/api/moments", uid, body, "PUT");
   const get = (path, uid) => f.request(path, uid, null, "GET");
-  assert.equal((await put(upload, "unverified-alice")).status, 403);
+  assert.equal((await put(upload, "legacy-alice")).status, 403);
   const oversized = Buffer.from(jpeg);
   oversized.writeUInt16BE(961, 7);
   oversized.writeUInt16BE(961, 9);
@@ -218,14 +407,21 @@ test("a Tin reply stores only text in the author's direct conversation", async t
   f.db.rows.set("users/alice/blocked/bob", {});
   assert.equal((await reply("bob", "chat", { nonce: "another" })).status, 404);
 });
-test("email verification gates chat API access and protects notifications on older installations", async t => {
+test("verified email alone gives no chat API access and receives no notifications", async t => {
   const f = await fixture(t, { unverifiedRecipients: ["bob"] });
-  const blocked = await f.request("/api/rtc-token", "unverified-alice", {callId:"call1"});
-  assert.deepEqual(blocked, {status:403,body:{error:"email-unverified"}});
+  const blocked = await f.request("/api/rtc-token", "legacy-alice", {callId:"call1"});
+  assert.deepEqual(blocked, {status:403,body:{error:"phone-session-required"}});
   assert.equal(f.tokenCalls, 0);
-  assert.equal((await f.request("/api/voice?path=conversations/chat/alice/v1", "unverified-alice", null, "GET")).status, 403);
+  assert.equal((await f.request("/api/voice?path=conversations/chat/alice/v1", "legacy-alice", null, "GET")).status, 403);
   assert.equal((await f.request("/api/message-notify", "alice", {conversationId:"chat",messageId:"msg1"})).status, 200);
   assert.equal(f.pushes.length, 0);
+});
+test("cutover verification can preserve old email sessions without granting access to an OTP proof", async t => {
+  const f = await fixture(t, { backend: { phoneAuthEnabled: true, legacyEmailAccess: true }, unverifiedRecipients: ["bob"] });
+  assert.equal((await f.request("/api/rtc-token", "legacy-alice", {callId:"call1"})).status, 200);
+  assert.equal((await f.request("/api/rtc-token", "legacy-otp-alice", {callId:"call1"})).status, 403);
+  assert.equal((await f.request("/api/message-notify", "alice", {conversationId:"chat",messageId:"msg1"})).status, 200);
+  assert.equal(f.pushes.length, 1);
 });
 test("token authorization rejects absent/revoked/outsider credentials; RTC UIDs stay stable",async(t)=>{
   const f=await fixture(t);
@@ -244,7 +440,7 @@ test("avatar uploads require a verified owner, enforce size and keep a single pu
   const jpeg = Buffer.from([255, 216, 255, 224, 0, 6, 74, 70, 73, 70, 255, 217]);
   const put = (uid, bytes = jpeg) => fixtureData.request("/api/avatar?uid=bob", uid, bytes, "PUT", "image/jpeg");
   assert.equal((await put(null)).status, 401);
-  assert.equal((await put("unverified-alice")).status, 403);
+  assert.equal((await put("legacy-alice")).status, 403);
   assert.equal((await put("alice", PNG)).status, 400);
   assert.equal((await put("alice", Buffer.alloc(192 * 1024 + 1))).status, 413);
   const uploaded = await put("alice");
@@ -278,6 +474,66 @@ test("push uses stored message and actual members, cannot spoof a sender, and de
   assert.equal((await f.request("/api/message-notify","alice",{conversationId:"chat",messageId:"msg1",preview:"fake"})).status,200);
   assert.equal((await f.request("/api/message-notify","alice",{conversationId:"chat",messageId:"msg1"})).status,200);
   assert.equal(f.pushes.length,1);assert.equal(f.pushes[0].data.preview,"Hello");assert.equal(f.pushes[0].data.recipientUid,"bob");
+});
+
+test("phone login throttling returns the remaining time in the original window", async t => {
+  let now = TIME;
+  const {base} = await fixture(t, { backend: { now: () => now, phoneAuthEnabled: true } });
+  const login = () => fetch(base + "/api/phone-auth/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ phone: "+16505550109", password: "wrong-password" })
+  });
+  for (let attempt = 0; attempt < 6; attempt++) assert.equal((await login()).status, 401);
+  now += 92_250;
+  const blocked = await login();
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get("retry-after"), "808");
+  assert.deepEqual(await blocked.json(), { error: "phone-login-rate-limited", retryAfter: 808 });
+  now = TIME + 900_000;
+  assert.equal((await login()).status, 401);
+});
+
+test("the outbox delivers with no client request and retries only undelivered devices", async t => {
+  let now = TIME;
+  const tokens = [];
+  const job = "pushOutbox/message:chat:msg1";
+  const { backend, db, request } = await fixture(t, {
+    rows: {
+      [job]: { kind: "message", conversationId: "chat", targetId: "msg1", senderUid: "alice",
+        queuedAt: new Date(now), nextAttemptAt: new Date(now) },
+      "users/bob/deviceTokens/second": { token: "second-device" },
+    },
+    backend: { now: () => now, messaging: { async sendEachForMulticast(data) {
+      tokens.push(data.tokens);
+      return { responses: data.tokens.map(token => token === "second-device" && tokens.length === 1
+        ? { success: false, error: { code: "messaging/unavailable" } } : { success: true }) };
+    } } },
+  });
+  await Promise.all([backend.flushPushOutbox(), backend.flushPushOutbox()]);
+  assert.ok(db.rows.has(job));
+  assert.equal(await db.rows.get(job).nextAttemptAt.getTime(), TIME + 15_000);
+  now += 15_000;
+  await backend.flushPushOutbox();
+  assert.deepEqual(tokens, [["bob-device-token", "second-device"], ["second-device"]]);
+  assert.equal(db.rows.has(job), false);
+  assert.equal((await request("/api/message-notify", "alice", { conversationId: "chat", messageId: "msg1" })).status, 200);
+  assert.equal(tokens.length, 2);
+});
+
+test("the outbox rings a current call but discards an expired invite", async t => {
+  const ringing = { status: "ringing", callerUid: "alice", calleeUid: "bob", conversationId: "chat", expiresAt: TIME + 25_000 };
+  const { backend, db, pushes } = await fixture(t, { rows: {
+    "calls/call1": ringing,
+    "calls/old": { ...ringing, expiresAt: TIME - 1 },
+    "pushOutbox/call:call1": { kind: "call", senderUid: "alice", targetId: "call1", queuedAt: new Date(TIME - 20_000), nextAttemptAt: new Date(TIME) },
+    "pushOutbox/call:old": { kind: "call", senderUid: "alice", targetId: "old", queuedAt: new Date(TIME - 45_001), nextAttemptAt: new Date(TIME) },
+  } });
+  await backend.flushPushOutbox();
+  assert.deepEqual(pushes.map(event => event.data.callId), ["call1"]);
+  assert.equal(db.rows.has("pushOutbox/call:old"), false);
+  assert.equal(db.rows.get("calls/old").status, "missed");
+  assert.ok(db.rows.has("conversations/chat/messages/call_old"));
+  assert.equal(db.rows.has("pushOutbox/call:call1"), false);
 });
 test("an event with no registered recipient can retry after device registration", async (t) => {
   const f = await fixture(t);
@@ -399,7 +655,7 @@ test("uploads reject traversal, fake images and over-quota writes",async(t)=>{
 });
 test("health contains no keys and optional unconfigured media fails explicitly",async(t)=>{
   const f=await fixture(t,{backend:{storage:null}});
-  assert.deepEqual((await f.request("/healthz",null,{},"GET")).body,{status:"configured",apiVersion:1,media:false,voice:true,moments:false});
+  assert.deepEqual((await f.request("/healthz",null,{},"GET")).body,{status:"configured",apiVersion:1,media:false,voice:true,moments:false,pushOutbox:true});
   assert.equal((await f.request("/api/media?path=conversations/chat/alice/x","alice",PNG,"PUT","image/png")).status,503);
 });
 test("Tin retries a storage outage without spending quota twice or exposing an incomplete upload", async t => {
