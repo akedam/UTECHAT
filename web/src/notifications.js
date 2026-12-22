@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore'
 import { app, db, pushPublicKey } from './firebase'
 
@@ -34,17 +35,17 @@ async function setWorkerAccount(uid) {
 }
 export async function configureNotifications(uid, request = false) {
   if (!navigator.serviceWorker || !('Notification' in window) || !('PushManager' in window))
-    throw new Error('Hãy thêm UTEChat vào màn hình chính và mở từ biểu tượng để bật thông báo trên iPhone.')
-  if (request && await Notification.requestPermission() !== 'granted') throw new Error('Hãy cấp quyền thông báo trong cài đặt trình duyệt.')
+    throw new Error(t('Hãy thêm UTEChat vào màn hình chính và mở từ biểu tượng để bật thông báo trên iPhone.'))
+  if (request && await Notification.requestPermission() !== 'granted') throw new Error(t('Hãy cấp quyền thông báo trong cài đặt trình duyệt.'))
   const { getMessaging, getToken, isSupported } = await import('firebase/messaging')
-  if (!await isSupported()) throw new Error('Trình duyệt này chưa hỗ trợ thông báo UTEChat.')
+  if (!await isSupported()) throw new Error(t('Trình duyệt này chưa hỗ trợ thông báo UTEChat.'))
   const serviceWorkerRegistration = await registration()
   let token
   try {
     token = await getToken(getMessaging(app), { serviceWorkerRegistration, vapidKey: pushPublicKey })
   } catch (error) {
     if (error.code === 'messaging/token-subscribe-failed' || error.name === 'AbortError')
-      throw new Error('Chưa đăng ký được thông báo trên thiết bị này. Hãy mở UTEChat từ màn hình chính rồi thử lại.')
+      throw new Error(t('Chưa đăng ký được thông báo trên thiết bị này. Hãy mở UTEChat từ màn hình chính rồi thử lại.'))
     throw error
   }
   const id = await hash(token)
@@ -67,4 +68,8 @@ export async function disableNotifications(uid) {
 }
 export function installWorker() {
   if (import.meta.env.PROD && navigator.serviceWorker) registration().catch(() => {})
+}
+export function syncWorkerLanguage(language) {
+  if (!import.meta.env.PROD || !navigator.serviceWorker) return
+  registration().then(worker => worker.active?.postMessage({ type: 'language', language })).catch(() => {})
 }

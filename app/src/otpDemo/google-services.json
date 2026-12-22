@@ -1,0 +1,17 @@
+{
+  "project_info": {
+    "project_number": "100",
+    "project_id": "demo-utechat",
+    "firebase_url": "https://demo-utechat-default-rtdb.firebaseio.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:100:android:0000000000000000",
+        "android_client_info": { "package_name": "com.example.utechat.otpdemo" }
+      },
+      "api_key": [{ "current_key": "utechat-emulator-only" }]
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -30,8 +30,12 @@ const backend = createBackend({ auth: getAuth(), db: getFirestore(), messaging: 
 });
 const server = http.createServer(backend.handle);
 server.requestTimeout = 120_000; server.headersTimeout = 15_000; server.maxHeadersCount = 50;
+const drainPushOutbox = () => backend.flushPushOutbox().catch(() => process.stderr.write("Push outbox will retry.\n"));
+const pushTimer = setInterval(drainPushOutbox, 10_000);
+pushTimer.unref();
 server.listen(port, "0.0.0.0", () => {
   process.stdout.write(`UTEChat backend listening on ${port}; private media ${storage ? "enabled" : "not configured"}\n`);
   backend.sweep().catch(() => process.stderr.write("Call recovery will retry on authenticated traffic.\n"));
+  void drainPushOutbox();
 });
-process.on("SIGTERM", () => { backend.close(); server.close(() => process.exit(0)); });
+process.on("SIGTERM", () => { clearInterval(pushTimer); backend.close(); server.close(() => process.exit(0)); });

@@ -30,7 +30,7 @@ function fakeDb(initial) {
       get: async () => ({ docs: [...rows.keys()]
         .filter(key => key.startsWith(path + "/") && key.split("/").length === path.split("/").length + 1)
         .filter(key => filters.every(([field, op, value]) => op === '>=' ? rows.get(key)[field] >= value
-          : op === '<' ? rows.get(key)[field] < value : rows.get(key)[field] === value))
+          : op === '<=' ? rows.get(key)[field] <= value : op === '<' ? rows.get(key)[field] < value : rows.get(key)[field] === value))
         .filter(key => !after || compare(sortedValues(key), after) > 0)
         .sort((a, b) => compare(sortedValues(a), sortedValues(b))).slice(0, max).map(snapshot) })
     };
@@ -475,6 +475,66 @@ test("push uses stored message and actual members, cannot spoof a sender, and de
   assert.equal((await f.request("/api/message-notify","alice",{conversationId:"chat",messageId:"msg1"})).status,200);
   assert.equal(f.pushes.length,1);assert.equal(f.pushes[0].data.preview,"Hello");assert.equal(f.pushes[0].data.recipientUid,"bob");
 });
+
+test("phone login throttling returns the remaining time in the original window", async t => {
+  let now = TIME;
+  const {base} = await fixture(t, { backend: { now: () => now, phoneAuthEnabled: true } });
+  const login = () => fetch(base + "/api/phone-auth/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ phone: "+16505550109", password: "wrong-password" })
+  });
+  for (let attempt = 0; attempt < 6; attempt++) assert.equal((await login()).status, 401);
+  now += 92_250;
+  const blocked = await login();
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get("retry-after"), "808");
+  assert.deepEqual(await blocked.json(), { error: "phone-login-rate-limited", retryAfter: 808 });
+  now = TIME + 900_000;
+  assert.equal((await login()).status, 401);
+});
+
+test("the outbox delivers with no client request and retries only undelivered devices", async t => {
+  let now = TIME;
+  const tokens = [];
+  const job = "pushOutbox/message:chat:msg1";
+  const { backend, db, request } = await fixture(t, {
+    rows: {
+      [job]: { kind: "message", conversationId: "chat", targetId: "msg1", senderUid: "alice",
+        queuedAt: new Date(now), nextAttemptAt: new Date(now) },
+      "users/bob/deviceTokens/second": { token: "second-device" },
+    },
+    backend: { now: () => now, messaging: { async sendEachForMulticast(data) {
+      tokens.push(data.tokens);
+      return { responses: data.tokens.map(token => token === "second-device" && tokens.length === 1
+        ? { success: false, error: { code: "messaging/unavailable" } } : { success: true }) };
+    } } },
+  });
+  await Promise.all([backend.flushPushOutbox(), backend.flushPushOutbox()]);
+  assert.ok(db.rows.has(job));
+  assert.equal(await db.rows.get(job).nextAttemptAt.getTime(), TIME + 15_000);
+  now += 15_000;
+  await backend.flushPushOutbox();
+  assert.deepEqual(tokens, [["bob-device-token", "second-device"], ["second-device"]]);
+  assert.equal(db.rows.has(job), false);
+  assert.equal((await request("/api/message-notify", "alice", { conversationId: "chat", messageId: "msg1" })).status, 200);
+  assert.equal(tokens.length, 2);
+});
+
+test("the outbox rings a current call but discards an expired invite", async t => {
+  const ringing = { status: "ringing", callerUid: "alice", calleeUid: "bob", conversationId: "chat", expiresAt: TIME + 25_000 };
+  const { backend, db, pushes } = await fixture(t, { rows: {
+    "calls/call1": ringing,
+    "calls/old": { ...ringing, expiresAt: TIME - 1 },
+    "pushOutbox/call:call1": { kind: "call", senderUid: "alice", targetId: "call1", queuedAt: new Date(TIME - 20_000), nextAttemptAt: new Date(TIME) },
+    "pushOutbox/call:old": { kind: "call", senderUid: "alice", targetId: "old", queuedAt: new Date(TIME - 45_001), nextAttemptAt: new Date(TIME) },
+  } });
+  await backend.flushPushOutbox();
+  assert.deepEqual(pushes.map(event => event.data.callId), ["call1"]);
+  assert.equal(db.rows.has("pushOutbox/call:old"), false);
+  assert.equal(db.rows.get("calls/old").status, "missed");
+  assert.ok(db.rows.has("conversations/chat/messages/call_old"));
+  assert.equal(db.rows.has("pushOutbox/call:call1"), false);
+});
 test("an event with no registered recipient can retry after device registration", async (t) => {
   const f = await fixture(t);
   const device = "users/bob/deviceTokens/device";
@@ -595,7 +655,7 @@ test("uploads reject traversal, fake images and over-quota writes",async(t)=>{
 });
 test("health contains no keys and optional unconfigured media fails explicitly",async(t)=>{
   const f=await fixture(t,{backend:{storage:null}});
-  assert.deepEqual((await f.request("/healthz",null,{},"GET")).body,{status:"configured",apiVersion:1,media:false,voice:true,moments:false});
+  assert.deepEqual((await f.request("/healthz",null,{},"GET")).body,{status:"configured",apiVersion:1,media:false,voice:true,moments:false,pushOutbox:true});
   assert.equal((await f.request("/api/media?path=conversations/chat/alice/x","alice",PNG,"PUT","image/png")).status,503);
 });
 test("Tin retries a storage outage without spending quota twice or exposing an incomplete upload", async t => {

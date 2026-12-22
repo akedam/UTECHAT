@@ -72,7 +72,15 @@ final class ChatOptionsDialog extends Dialog {
         title.setGravity(Gravity.CENTER); title.setPadding(0, dp(14), 0, dp(24)); identity.addView(title);
         LinearLayout shortcuts = new LinearLayout(host); shortcuts.setGravity(Gravity.TOP);
         shortcut(shortcuts, R.drawable.ic_search_outline, R.string.chat_search_messages, this::searchMessages);
-        shortcut(shortcuts, R.drawable.ic_chat_pin, R.string.chat_wallpaper, this::wallpaper);
+        if (!host.chatViewModel().isMock()) {
+            if (group) shortcut(shortcuts, R.drawable.ic_chat_group, R.string.groups_members,
+                    () -> openCommunity(null, host.conversationId()));
+            else if (host.peerUid() != null) shortcut(shortcuts, R.drawable.ic_nav_profile, R.string.profile_view_friend, () -> {
+                dismiss();
+                host.showPeerProfile();
+            });
+        }
+        shortcut(shortcuts, R.drawable.ic_chat_gallery, R.string.chat_wallpaper, this::wallpaper);
         final TextView muteLabel = shortcut(shortcuts, R.drawable.ic_bell_outline, R.string.chat_mute, null);
         LinearLayout muteButton = (LinearLayout) muteLabel.getParent();
         muteButton.setSelected(prefs.enabled("muted"));
@@ -100,10 +108,6 @@ final class ChatOptionsDialog extends Dialog {
         row(R.drawable.ic_chat_storage, R.string.chat_storage, this::storage);
         if (!group && !host.chatViewModel().isMock()) {
             gap();
-            row(R.drawable.ic_nav_profile, R.string.profile_view_friend, () -> {
-                dismiss();
-                host.showPeerProfile();
-            });
             row(R.drawable.ic_shield_outline, R.string.user_safety, host::showPeerSafety);
         }
         setContentView(root);
@@ -124,9 +128,14 @@ final class ChatOptionsDialog extends Dialog {
     private void gap() { View v = new View(host); body.addView(v, new LinearLayout.LayoutParams(-1, dp(8))); }
     private ImageView icon(int drawable) { ImageView i = new ImageView(host); i.setImageResource(drawable); i.setColorFilter(color(R.color.utechat_on_surface_variant)); i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); return i; }
     private void openCommunity(String friendUid) {
+        openCommunity(friendUid, null);
+    }
+
+    private void openCommunity(String friendUid, String groupId) {
         host.startActivity(new Intent(host, MainActivity.class)
                 .putExtra(MainActivity.EXTRA_OPEN_COMMUNITY, true)
                 .putExtra(MainActivity.EXTRA_GROUP_WITH, friendUid)
+                .putExtra(MainActivity.EXTRA_MANAGE_GROUP, groupId)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         dismiss();
         host.finish();

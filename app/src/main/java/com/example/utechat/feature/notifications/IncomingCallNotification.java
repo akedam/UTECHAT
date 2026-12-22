@@ -7,8 +7,10 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.os.SystemClock;
 import com.example.utechat.R;
 import com.example.utechat.domain.model.CallSession;
+import com.example.utechat.data.calls.CallClock;
 import com.example.utechat.feature.calls.ui.CallActivity;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
@@ -26,7 +28,7 @@ public final class IncomingCallNotification {
         if(!PhoneAccountClient.hasVerifiedContact(user) || !user.getUid().equals(recipientUid))return;
         androidx.work.OneTimeWorkRequest.Builder work=new androidx.work.OneTimeWorkRequest.Builder(IncomingCallWorker.class)
                 .setInputData(new androidx.work.Data.Builder().putString("callId",callId).putString("recipientUid",recipientUid)
-                        .putLong("receivedAt",System.currentTimeMillis()).build())
+                        .putLong("receivedElapsed",SystemClock.elapsedRealtime()).build())
                 .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR,10,java.util.concurrent.TimeUnit.SECONDS);
         // Before Android 12 expedited work needs a separate foreground notification.
         // A normal job keeps the verified-call notification as the only notification.
@@ -35,7 +37,8 @@ public final class IncomingCallNotification {
                 androidx.work.ExistingWorkPolicy.KEEP,work.build());
     }
     public static void showVerified(Context app,CallSession call) {
-            if(call.expiresAt<=System.currentTimeMillis())return;
+            long serverTime=CallClock.get().now();
+            if(serverTime==0 || call.expiresAt<=serverTime)return;
             FirebaseUser user=FirebaseAuth.getInstance().getCurrentUser();
             if(!PhoneAccountClient.hasVerifiedContact(user) || !user.getUid().equals(call.calleeUid))return;
             String callId=call.id;
@@ -56,7 +59,7 @@ public final class IncomingCallNotification {
                     .setContentText(com.example.utechat.core.common.AppLanguage.text(app, R.string.call_open_incoming)).setContentIntent(open)
                     .setCategory(NotificationCompat.CATEGORY_CALL).setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true)
-                    .setTimeoutAfter(Math.max(1,call.expiresAt-System.currentTimeMillis()));
+                    .setTimeoutAfter(Math.max(1,call.expiresAt-serverTime));
             if (android.os.Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent()) {
                 notification.setFullScreenIntent(open, true);
             }

@@ -216,6 +216,7 @@ public final class FirebaseMessageRepository implements MessageRepository {
         com.google.firebase.firestore.WriteBatch batch = firestore.batch();
         batch.set(messageRef, payload);
         batch.set(conversationRef, summary, SetOptions.merge());
+        com.example.utechat.data.backend.PushOutbox.write(firestore, batch, "message", conversationId, message.getId(), message.getSenderId());
         batch.commit().addOnSuccessListener(ignored -> {
                     com.example.utechat.data.backend.BackendEvents.message(context, conversationId, message.getId());
                     callback.onSuccess();

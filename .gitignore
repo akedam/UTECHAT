@@ -1,15 +1,17 @@
 *.iml
 .gradle
 /local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+/.idea/
 /.gradle-user-home/
 .DS_Store
 /build
+*.apk
+*.apk.idsig
+*.apk.sha256
+*.lnk
+*.jks
+*.keystore
+/Bao cao/
 /node_modules
 /firestore-debug.log
 /database-debug.log

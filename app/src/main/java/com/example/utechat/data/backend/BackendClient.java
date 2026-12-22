@@ -30,8 +30,9 @@ public final class BackendClient {
     private static final ExecutorService IO = Executors.newCachedThreadPool();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private BackendClient() { }
-    public static boolean configured() { return !BuildConfig.AGORA_TOKEN_SERVER_URL.trim().isEmpty(); }
+    public static boolean configured() { return BuildConfig.OTP_DEMO || !BuildConfig.AGORA_TOKEN_SERVER_URL.trim().isEmpty(); }
     public static URL endpoint(String route) throws Exception {
+        if (BuildConfig.OTP_DEMO) return new URL(new URL("http", BuildConfig.OTP_DEMO_HOST, 8879, "/"), route);
         URL token = new URL(BuildConfig.AGORA_TOKEN_SERVER_URL);
         boolean local = BuildConfig.DEBUG && "http".equals(token.getProtocol())
                 && ("10.0.2.2".equals(token.getHost()) || "localhost".equals(token.getHost()));

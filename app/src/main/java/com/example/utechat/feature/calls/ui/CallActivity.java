@@ -177,7 +177,7 @@ public final class CallActivity extends AppCompatActivity {
             repository.expireRinging(call.id, new CallRepository.Callback() {
                 @Override public void onSuccess(CallSession current) {
                     if (isFinishing() || isDestroyed()) return;
-                    if (current != null && "accepted".equals(current.status)) {
+                    if (current != null && ("accepted".equals(current.status) || "ringing".equals(current.status))) {
                         endingRequested = false;
                         applyCall(current);
                     } else finishSoon();
@@ -256,7 +256,7 @@ public final class CallActivity extends AppCompatActivity {
                 UteChatApplication.setActiveCall(callId);
                 observeCall(callId); setStatus(R.string.call_state_ringing);
                 findViewById(R.id.btn_end_call).setVisibility(View.VISIBLE);
-                handler.postDelayed(timeout, Math.max(1, created.expiresAt - System.currentTimeMillis()));
+                handler.postDelayed(timeout, Math.max(1, com.example.utechat.data.calls.CallClock.get().remaining(created.expiresAt)));
                 startCameraPreview();
             }
             @Override public void onError(String message) {
@@ -326,7 +326,7 @@ public final class CallActivity extends AppCompatActivity {
             if ("ringing".equals(updated.status)) {
                 if (incoming) { startRingtone(); findViewById(R.id.incoming_actions).setVisibility(View.VISIBLE); setStatus(R.string.call_state_incoming); }
                 else { findViewById(R.id.btn_end_call).setVisibility(View.VISIBLE); setStatus(R.string.call_state_ringing); }
-                long remaining = updated.expiresAt - System.currentTimeMillis();
+                long remaining = com.example.utechat.data.calls.CallClock.get().remaining(updated.expiresAt);
                 if (remaining <= 0) timeout.run(); else { handler.removeCallbacks(timeout); handler.postDelayed(timeout, remaining); }
             } else if ("accepted".equals(updated.status)) {
                 stopRingtone();

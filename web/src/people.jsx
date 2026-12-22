@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDownToLine, Bell, Camera, ChevronRight, CircleUserRound, Copy, ImagePlus,
@@ -8,7 +9,7 @@ import {
   searchPeople, sendFriend, setDeputy, setVisibility, transferGroup, upgradeGroup, watchMembers, watchPresence
 } from './chat-data'
 import { configureNotifications, disableNotifications, notificationsEnabled, notificationPreferences, saveNotificationPreferences } from './notifications'
-import { Avatar, Empty, IconButton, Modal } from './ui'
+import { Avatar, Empty, IconButton, LanguagePicker, Modal } from './ui'
 
 export function PersonRow({ person, note, onClick, online = false, children }) {
   return <div className="person-row">
@@ -37,27 +38,27 @@ export function Friends({ uid, people, friendships, open, call, blocked, error, 
     (online[other(row)] && !blocked.includes(other(row))))).slice().sort((a, b) =>
     (people[other(a)]?.displayName || '').localeCompare(people[other(b)]?.displayName || '', 'vi'))
   return <div className="tab-page">
-    <div className="segmented" aria-label="Danh sách bạn bè">
-      <button aria-pressed={section === 'friends'} onClick={() => setSection('friends')}>Bạn bè</button>
-      <button aria-pressed={section === 'online'} onClick={() => setSection('online')}>Trực tuyến</button>
-      <button aria-pressed={section === 'requests'} onClick={() => setSection('requests')}>Lời mời{incoming > 0 && <span className="mini-badge">{incoming}</span>}</button>
+    <div className="segmented" aria-label={t("Danh sách bạn bè")}>
+      <button aria-pressed={section === 'friends'} onClick={() => setSection('friends')}>{t("Bạn bè")}</button>
+      <button aria-pressed={section === 'online'} onClick={() => setSection('online')}>{t("Trực tuyến")}</button>
+      <button aria-pressed={section === 'requests'} onClick={() => setSection('requests')}>{t("Lời mời")}{incoming > 0 && <span className="mini-badge">{incoming}</span>}</button>
     </div>
     {list.length ? list.map(row => {
       const id = other(row)
-      const person = people[id] || { displayName: 'Người dùng UTEChat' }
+      const person = people[id] || { displayName: t('Người dùng UTEChat') }
       if (row.status === 'accepted') return <PersonRow key={id} person={person}
         online={!blocked.includes(id) && online[id]} onClick={() => open(id)}>
-        <IconButton icon={Phone} label={`Gọi thoại với ${person.displayName}`} onClick={() => call(id, 'audio')} disabled={blocked.includes(id)} />
-        <IconButton icon={Video} label={`Gọi video với ${person.displayName}`} onClick={() => call(id, 'video')} disabled={blocked.includes(id)} />
+        <IconButton icon={Phone} label={t`Gọi thoại với ${person.displayName}`} onClick={() => call(id, 'audio')} disabled={blocked.includes(id)} />
+        <IconButton icon={Video} label={t`Gọi video với ${person.displayName}`} onClick={() => call(id, 'video')} disabled={blocked.includes(id)} />
       </PersonRow>
       const received = row.toUid === uid
-      return <PersonRow key={id} person={person} note={received ? 'Đã gửi lời mời kết bạn' : 'Đang chờ phản hồi'}>
-        {received && <button className="primary compact" onClick={() => answerFriend(row.id, true).catch(error)}>Chấp nhận</button>}
-        <button className="text-button" onClick={() => answerFriend(row.id, false).catch(error)}>{received ? 'Từ chối' : 'Thu hồi'}</button>
+      return <PersonRow key={id} person={person} note={received ? t('Đã gửi lời mời kết bạn') : t('Đang chờ phản hồi')}>
+        {received && <button className="primary compact" onClick={() => answerFriend(row.id, true).catch(error)}>{t("Chấp nhận")}</button>}
+        <button className="text-button" onClick={() => answerFriend(row.id, false).catch(error)}>{received ? t('Từ chối') : t('Thu hồi')}</button>
       </PersonRow>
-    }) : <Empty icon={UsersRound} title={section === 'online' ? 'Chưa có bạn trực tuyến' : section === 'friends' ? 'Chưa có bạn bè' : 'Chưa có lời mời'}
-      description={section === 'friends' ? 'Tìm bạn theo tên, số điện thoại hoặc quét mã QR.' : undefined}
-      action={section === 'friends' && <button className="secondary" onClick={() => setDialog({ type: 'search' })}><Plus size={17} />Tìm bạn</button>} />}
+    }) : <Empty icon={UsersRound} title={section === 'online' ? t('Chưa có bạn trực tuyến') : section === 'friends' ? t('Chưa có bạn bè') : t('Chưa có lời mời')}
+      description={section === 'friends' ? t('Tìm bạn theo tên, số điện thoại hoặc quét mã QR.') : undefined}
+      action={section === 'friends' && <button className="secondary" onClick={() => setDialog({ type: 'search' })}><Plus size={17} />{t("Tìm bạn")}</button>} />}
   </div>
 }
 
@@ -65,15 +66,15 @@ function PersonResult({ person, friendships, uid, open, error, close }) {
   const [sending, setSending] = useState(false)
   const friendship = friendships.find(row => [row.fromUid, row.toUid].includes(person.id))
   return <PersonRow person={person} onClick={friendship?.status === 'accepted' ? () => { close(); open(person.id) } : undefined}>
-    {friendship?.status === 'accepted' ? <button className="secondary compact" onClick={() => { close(); open(person.id) }}>Nhắn tin</button>
+    {friendship?.status === 'accepted' ? <button className="secondary compact" onClick={() => { close(); open(person.id) }}>{t("Nhắn tin")}</button>
       : friendship?.status === 'pending'
         ? friendship.toUid === uid
-          ? <button className="primary compact" onClick={() => answerFriend(friendship.id, true).catch(error)}>Chấp nhận</button>
-          : <span className="muted">Đã gửi lời mời</span>
+          ? <button className="primary compact" onClick={() => answerFriend(friendship.id, true).catch(error)}>{t("Chấp nhận")}</button>
+          : <span className="muted">{t("Đã gửi lời mời")}</span>
         : <button className="primary compact" disabled={sending} onClick={async () => {
           setSending(true)
           try { await sendFriend(person.id) } catch (failure) { error(failure) } finally { setSending(false) }
-        }}><Plus size={16} /> Kết bạn</button>}
+        }}><Plus size={16} />{' '}{t("Kết bạn")}</button>}
   </PersonRow>
 }
 
@@ -102,23 +103,23 @@ export function SearchDialog({ uid, conversations, titleOf, friendships, friends
     return !friendIds.has(title.peer) && title.name.toLocaleLowerCase('vi').includes(key)
   }) : []
   const results = found.filter(person => !friendIds.has(person.id))
-  return <Modal title="Tìm kiếm" onClose={close} onBack={close} className="search-dialog app-screen">
-    <div className="search-box"><Search size={20} /><input autoFocus aria-label="Tìm theo tên hoặc số điện thoại" placeholder="Tên hoặc số điện thoại"
+  return <Modal title={t("Tìm kiếm")} onClose={close} onBack={close} className="search-dialog app-screen">
+    <div className="search-box"><Search size={20} /><input autoFocus aria-label={t("Tìm theo tên hoặc số điện thoại")} placeholder={t("Tên hoặc số điện thoại")}
       value={value} onChange={event => {
         if (event.target.value.trim() !== entered) setFound([])
         setValue(event.target.value)
       }} /></div>
-    {!entered && <Empty icon={Search} title="Tìm bạn và hội thoại" description="Nhập tên hoặc đầy đủ số điện thoại đã đăng ký." />}
-    {matchingFriends.length > 0 && <><h3 className="section-label">Bạn bè</h3>{matchingFriends.map(person =>
+    {!entered && <Empty icon={Search} title={t("Tìm bạn và hội thoại")} description={t("Nhập tên hoặc đầy đủ số điện thoại đã đăng ký.")} />}
+    {matchingFriends.length > 0 && <><h3 className="section-label">{t("Bạn bè")}</h3>{matchingFriends.map(person =>
       <PersonResult key={person.id} {...{ person, friendships, uid, open, error, close }} />)}</>}
-    {matches.length > 0 && <><h3 className="section-label">Hội thoại</h3>{matches.map(item => {
+    {matches.length > 0 && <><h3 className="section-label">{t("Hội thoại")}</h3>{matches.map(item => {
       const { name, photo } = titleOf(item)
       return <PersonRow key={item.id} person={{ displayName: name, photoUrl: photo }} onClick={() => { close(); select(item.id) }}><ChevronRight size={17} /></PersonRow>
     })}</>}
-    {results.length > 0 && <><h3 className="section-label">Người dùng</h3>{results.map(person =>
+    {results.length > 0 && <><h3 className="section-label">{t("Người dùng")}</h3>{results.map(person =>
       <PersonResult key={person.id} {...{ person, friendships, uid, open, error, close }} />)}</>}
-    {loading && <p className="loader" role="status">Đang tìm…</p>}
-    {entered && !loading && !results.length && !matches.length && !matchingFriends.length && <Empty icon={Search} title="Không tìm thấy kết quả" description="Kiểm tra tên hoặc số điện thoại rồi thử lại." />}
+    {loading && <p className="loader" role="status">{t("Đang tìm…")}</p>}
+    {entered && !loading && !results.length && !matches.length && !matchingFriends.length && <Empty icon={Search} title={t("Không tìm thấy kết quả")} description={t("Kiểm tra tên hoặc số điện thoại rồi thử lại.")} />}
   </Modal>
 }
 
@@ -154,7 +155,7 @@ export function QrDialog({ user, friendships, open, error, close }) {
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
     if (!appleMobile || !qrFile || !navigator.canShare?.({ files: [qrFile] })) return
     event.preventDefault()
-    try { await navigator.share({ files: [qrFile], title: 'Mã QR UTEChat' }) }
+    try { await navigator.share({ files: [qrFile], title: t('Mã QR UTEChat') }) }
     catch (failure) {
       if (failure.name !== 'AbortError') {
         const download = document.createElement('a')
@@ -172,11 +173,11 @@ export function QrDialog({ user, friendships, open, error, close }) {
   async function identify(raw) {
     if (handling.current) return
     const id = raw.trim().match(/^utechat:\/\/friend\/v1\/([A-Za-z0-9_-]{1,128})$/)?.[1]
-    if (!id || id === user.uid) { error(new Error(id ? 'Đây là mã QR của bạn.' : 'Mã QR UTEChat không hợp lệ.')); return }
+    if (!id || id === user.uid) { error(new Error(id ? t('Đây là mã QR của bạn.') : t('Mã QR UTEChat không hợp lệ.'))); return }
     handling.current = true
     try {
       const result = await profile(id)
-      if (!result) throw new Error('Không tìm thấy hồ sơ tương ứng với mã QR.')
+      if (!result) throw new Error(t('Không tìm thấy hồ sơ tương ứng với mã QR.'))
       setPerson(result)
     } catch (failure) { error(failure) } finally { handling.current = false }
   }
@@ -232,29 +233,29 @@ export function QrDialog({ user, friendships, open, error, close }) {
       ctx.drawImage(pic, 0, 0, canvas.width, canvas.height)
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
       const found = decode(pixels.data, pixels.width, pixels.height)
-      if (!found) throw new Error('Không tìm thấy mã QR trong ảnh.')
+      if (!found) throw new Error(t('Không tìm thấy mã QR trong ảnh.'))
       await identify(found.data)
     } catch (failure) { error(failure) } finally { URL.revokeObjectURL(object) }
   }
-  return <Modal title="Mã QR kết bạn" onClose={close}>
-    <div className="segmented"><button aria-pressed={mode === 'show'} onClick={() => { setMode('show'); stopCamera(); setScanning(false) }}>Mã của tôi</button>
-      <button aria-pressed={mode === 'scan'} onClick={() => setMode('scan')}>Quét mã</button></div>
+  return <Modal title={t("Mã QR kết bạn")} onClose={close}>
+    <div className="segmented"><button aria-pressed={mode === 'show'} onClick={() => { setMode('show'); stopCamera(); setScanning(false) }}>{t("Mã của tôi")}</button>
+      <button aria-pressed={mode === 'scan'} onClick={() => setMode('scan')}>{t("Quét mã")}</button></div>
     {mode === 'show' ? <div className="qr-block">
-      {url && <img src={url} width="224" height="224" alt="Mã QR kết bạn của bạn" />}
-      <p>Cho bạn bè quét mã này bằng UTEChat.</p>
+      {url && <img src={url} width="224" height="224" alt={t("Mã QR kết bạn của bạn")} />}
+      <p>{t("Cho bạn bè quét mã này bằng UTEChat.")}</p>
       <div className="button-row">
-        <button className="secondary" onClick={() => navigator.clipboard.writeText(code).catch(error)}><Copy size={18} /> Sao chép mã</button>
-        {url && <a className="secondary" href={url} download={qrFile?.name} onClick={saveQr}><ArrowDownToLine size={18} /> Lưu ảnh</a>}
+        <button className="secondary" onClick={() => navigator.clipboard.writeText(code).catch(error)}><Copy size={18} />{' '}{t("Sao chép mã")}</button>
+        {url && <a className="secondary" href={url} download={qrFile?.name} onClick={saveQr}><ArrowDownToLine size={18} />{' '}{t("Lưu ảnh")}</a>}
       </div>
     </div> : <div className="stack">
       <video ref={video} autoPlay muted playsInline className={scanning ? 'qr-camera' : 'qr-camera waiting'} />
       <div className="button-row">
-        <button className="primary" onClick={() => scanning ? (stopCamera(), setScanning(false)) : startCamera()}><Camera size={18} />{scanning ? 'Tắt camera' : 'Mở camera'}</button>
-        <label className="file-button secondary"><ImagePlus size={18} /> Chọn ảnh QR<input type="file" accept="image/*" onChange={event => { scanFile(event.target.files[0]); event.target.value = '' }} /></label>
+        <button className="primary" onClick={() => scanning ? (stopCamera(), setScanning(false)) : startCamera()}><Camera size={18} />{scanning ? t('Tắt camera') : t('Mở camera')}</button>
+        <label className="file-button secondary"><ImagePlus size={18} />{' '}{t("Chọn ảnh QR")}<input type="file" accept="image/*" onChange={event => { scanFile(event.target.files[0]); event.target.value = '' }} /></label>
       </div>
       <form className="inline-form" onSubmit={event => { event.preventDefault(); void identify(input) }}>
-        <input aria-label="Mã QR dạng văn bản" placeholder="Hoặc dán mã UTEChat" value={input} onChange={event => setInput(event.target.value)} maxLength={147} />
-        <button className="secondary" disabled={!input.trim()}>Tìm</button>
+        <input aria-label={t("Mã QR dạng văn bản")} placeholder={t("Hoặc dán mã UTEChat")} value={input} onChange={event => setInput(event.target.value)} maxLength={147} />
+        <button className="secondary" disabled={!input.trim()}>{t("Tìm")}</button>
       </form>
       {person && <PersonResult {...{ person, friendships, uid: user.uid, open, error, close }} />}
     </div>}
@@ -267,23 +268,23 @@ export function Community({ groups, select, create, manage }) {
   return <div className="tab-page">
     <div className="community-banner">
       <span className="community-symbol"><UsersRound size={24} /></span>
-      <h3>Trò chuyện cùng nhóm</h3>
-      <p>Tạo nhóm với 3–5 thành viên. Khi nhóm đủ 5 người, trưởng nhóm có thể nâng cấp lên cộng đồng.</p>
-      <button className="primary" onClick={create}><Plus size={19} /> Tạo nhóm</button>
+      <h3>{t("Trò chuyện cùng nhóm")}</h3>
+      <p>{t("Tạo nhóm với 3–5 thành viên. Khi nhóm đủ 5 người, trưởng nhóm có thể nâng cấp lên cộng đồng.")}</p>
+      <button className="primary" onClick={create}><Plus size={19} />{' '}{t("Tạo nhóm")}</button>
     </div>
-    <div className="segmented"><button aria-pressed={section === 'groups'} onClick={() => setSection('groups')}>Nhóm</button>
-      <button aria-pressed={section === 'communities'} onClick={() => setSection('communities')}>Cộng đồng</button></div>
+    <div className="segmented"><button aria-pressed={section === 'groups'} onClick={() => setSection('groups')}>{t("Nhóm")}</button>
+      <button aria-pressed={section === 'communities'} onClick={() => setSection('communities')}>{t("Cộng đồng")}</button></div>
     {list.length ? list.map(group => <article className="community-card" key={group.id}>
-      <PersonRow person={{ displayName: group.groupName || 'Nhóm UTEChat', photoUrl: group.groupPhotoUrl }}
-        note={`${group.participantIds.length}/${group.isCommunity ? 10 : 5} thành viên`}
+      <PersonRow person={{ displayName: group.groupName || t('Nhóm UTEChat'), photoUrl: group.groupPhotoUrl }}
+        note={t`${group.participantIds.length}/${group.isCommunity ? 10 : 5} thành viên`}
         onClick={() => select(group.id)} />
       <div className="community-actions">
-        <button className="secondary compact" onClick={() => select(group.id)}><MessageCircle size={17} /> Mở chat</button>
-        <button className="secondary compact" onClick={() => manage(group.id)}><UsersRound size={17} /> Thành viên</button>
+        <button className="secondary compact" onClick={() => select(group.id)}><MessageCircle size={17} />{' '}{t("Mở chat")}</button>
+        <button className="secondary compact" onClick={() => manage(group.id)}><UsersRound size={17} />{' '}{t("Thành viên")}</button>
       </div>
     </article>)
-      : <Empty icon={Users} title={section === 'groups' ? 'Chưa có nhóm' : 'Chưa có cộng đồng'}
-        description={section === 'groups' ? 'Nhóm bạn tham gia sẽ xuất hiện ở đây.' : 'Cộng đồng có thể có tối đa 10 thành viên.'} />}
+      : <Empty icon={Users} title={section === 'groups' ? t('Chưa có nhóm') : t('Chưa có cộng đồng')}
+        description={section === 'groups' ? t('Nhóm bạn tham gia sẽ xuất hiện ở đây.') : t('Cộng đồng có thể có tối đa 10 thành viên.')} />}
   </div>
 }
 
@@ -292,15 +293,15 @@ export function CreateGroup({ people, selectedFirst, created, error, close }) {
   const [uids, setUids] = useState(selectedFirst ? [selectedFirst] : [])
   const [busy, setBusy] = useState(false)
   const selected = people.filter(person => uids.includes(person.id))
-  return <Modal title="Tạo nhóm" onClose={close}>
+  return <Modal title={t("Tạo nhóm")} onClose={close}>
     <form className="stack" onSubmit={async event => {
       event.preventDefault()
       setBusy(true)
       try { created(await createGroup(name, selected)) }
       catch (failure) { error(failure); setBusy(false) }
     }}>
-      <label>Tên nhóm<input value={name} onChange={event => setName(event.target.value)} required maxLength={80} placeholder="Nhập tên nhóm" autoFocus /></label>
-      <p className="muted">Chọn từ 2 đến 4 bạn bè. Đã chọn {selected.length}/4.</p>
+      <label>{t("Tên nhóm")}<input value={name} onChange={event => setName(event.target.value)} required maxLength={80} placeholder={t("Nhập tên nhóm")} autoFocus /></label>
+      <p className="muted">{t("Chọn từ 2 đến 4 bạn bè. Đã chọn")}{' '}{selected.length}/4.</p>
       <div className="picker">
         {people.map(person => <label key={person.id}><Avatar name={person.displayName} photo={person.photoUrl} size={35} />
           <span>{person.displayName}</span>
@@ -309,9 +310,9 @@ export function CreateGroup({ people, selectedFirst, created, error, close }) {
               const checked = event.target.checked
               setUids(current => checked ? [...current, person.id] : current.filter(id => id !== person.id))
             }} /></label>)}
-        {!people.length && <p>Bạn cần kết bạn trước để tạo nhóm.</p>}
+        {!people.length && <p>{t("Bạn cần kết bạn trước để tạo nhóm.")}</p>}
       </div>
-      <button className="primary wide" disabled={busy || !name.trim() || selected.length < 2}>Tạo nhóm</button>
+      <button className="primary wide" disabled={busy || !name.trim() || selected.length < 2}>{t("Tạo nhóm")}</button>
     </form>
   </Modal>
 }
@@ -326,69 +327,69 @@ export function GroupSettings({ group, uid, people, friends, error, close, confi
   const role = members.find(person => person.id === uid)?.role
   const manager = role === 'owner' || role === 'admin'
   const available = friends.filter(person => !group.participantIds.includes(person.id))
-  const title = group.isCommunity ? 'cộng đồng' : 'nhóm'
+  const title = group.isCommunity ? t('cộng đồng') : t('nhóm')
   const act = async fn => {
     setBusy(true)
     try { await fn() } catch (failure) { error(failure) } finally { setBusy(false) }
   }
   const ask = (heading, description, label, action, danger = false) => confirm({ title: heading, description, label, action, danger })
-  return <Modal title={`Quản lý ${title}`} onClose={close} onBack={close} className="app-screen">
+  return <Modal title={t`Quản lý ${title}`} onClose={close} onBack={close} className="app-screen">
     <div className="settings-hero"><Avatar name={group.groupName} photo={group.groupPhotoUrl} size={62} group />
-      <strong>{group.groupName}</strong><small>{group.participantIds.length} / {group.isCommunity ? 10 : 5} thành viên</small></div>
+      <strong>{group.groupName}</strong><small>{group.participantIds.length} / {group.isCommunity ? 10 : 5}{' '}{t("thành viên")}</small></div>
     <div className="button-row group-tools">
-      {search && <button className="secondary compact" onClick={search}><Search size={16} /> Tìm tin nhắn</button>}
-      <button className="secondary compact" onClick={gallery}><ImagePlus size={16} /> Ảnh đã chia sẻ</button>
+      {search && <button className="secondary compact" onClick={search}><Search size={16} />{' '}{t("Tìm tin nhắn")}</button>}
+      <button className="secondary compact" onClick={gallery}><ImagePlus size={16} />{' '}{t("Ảnh đã chia sẻ")}</button>
     </div>
     {manager && <>
       <form className="inline-form" onSubmit={event => { event.preventDefault(); act(() => renameGroup(group.id, name)) }}>
-        <input aria-label="Tên nhóm" value={name} onChange={event => setName(event.target.value)} maxLength={80} />
-        <button className="secondary compact" type="submit" disabled={busy || !name.trim() || name === group.groupName}>Đổi tên</button>
+        <input aria-label={t("Tên nhóm")} value={name} onChange={event => setName(event.target.value)} maxLength={80} />
+        <button className="secondary compact" type="submit" disabled={busy || !name.trim() || name === group.groupName}>{t("Đổi tên")}</button>
       </form>
       <form className="inline-form" onSubmit={event => {
         event.preventDefault()
         act(async () => {
           const person = available.find(candidate => candidate.id === selected)
-          if (!person) throw new Error('Người này đã có trong nhóm.')
+          if (!person) throw new Error(t('Người này đã có trong nhóm.'))
           await changeMembership(group.id, selected, person)
           setSelected('')
         })
       }}>
-        <select aria-label="Bạn bè để thêm" value={selected} onChange={event => setSelected(event.target.value)}>
-          <option value="">Thêm bạn bè vào nhóm</option>
+        <select aria-label={t("Bạn bè để thêm")} value={selected} onChange={event => setSelected(event.target.value)}>
+          <option value="">{t("Thêm bạn bè vào nhóm")}</option>
           {available.map(person => <option value={person.id} key={person.id}>{person.displayName}</option>)}
         </select>
-        <button className="secondary compact" type="submit" disabled={busy || !selected}>Thêm</button>
+        <button className="secondary compact" type="submit" disabled={busy || !selected}>{t("Thêm")}</button>
       </form>
     </>}
     {role === 'owner' && !group.isCommunity && <div className="info-strip">
-      <span>{group.participantIds.length < 5 ? 'Cần đủ 5 thành viên để nâng cấp.' : 'Cộng đồng có thể có tối đa 10 thành viên.'}</span>
+      <span>{group.participantIds.length < 5 ? t('Cần đủ 5 thành viên để nâng cấp.') : t('Cộng đồng có thể có tối đa 10 thành viên.')}</span>
       <button className="secondary compact" disabled={busy || group.participantIds.length < 5} onClick={() =>
-        ask('Nâng lên cộng đồng', 'Nhóm sẽ trở thành cộng đồng với sức chứa tối đa 10 thành viên.', 'Nâng cấp', () => upgradeGroup(group.id))}>Nâng cấp</button>
+        ask(t('Nâng lên cộng đồng'), t('Nhóm sẽ trở thành cộng đồng với sức chứa tối đa 10 thành viên.'), t('Nâng cấp'), () => upgradeGroup(group.id))}>{t("Nâng cấp")}</button>
     </div>}
-    <h3 className="section-label">Thành viên</h3>
+    <h3 className="section-label">{t("Thành viên")}</h3>
     {members.filter(person => group.participantIds.includes(person.id)).map(person => {
       const data = people[person.id] || group.participantSummaries?.[person.id] || {}
       const canEdit = person.id !== uid && person.role !== 'owner' && (role === 'owner' || (role === 'admin' && person.role === 'member'))
-      return <PersonRow key={person.id} person={{ displayName: data.displayName || 'Người dùng UTEChat', photoUrl: data.photoUrl }} note={roles[person.role]}>
-        {canEdit && <select aria-label={`Quản lý ${data.displayName || 'thành viên'}`} value="" disabled={busy} onChange={event => {
+      return <PersonRow key={person.id} person={{ displayName: data.displayName || t('Người dùng UTEChat'), photoUrl: data.photoUrl }} note={t(roles[person.role])}>
+        {canEdit && <select aria-label={t`Quản lý ${data.displayName || t('thành viên')}`} value="" disabled={busy} onChange={event => {
           const action = event.target.value
-          if (action === 'remove') ask('Xóa thành viên', 'Thành viên sẽ mất quyền truy cập nhóm.', 'Xóa thành viên', () => changeMembership(group.id, person.id), true)
-          if (action === 'transfer') ask('Chuyển quyền trưởng nhóm', 'Bạn sẽ trở thành phó nhóm.', 'Chuyển quyền', () => transferGroup(group.id, person.id))
+          if (action === 'remove') ask(t('Xóa thành viên'), t('Thành viên sẽ mất quyền truy cập nhóm.'), t('Xóa thành viên'), () => changeMembership(group.id, person.id), true)
+          if (action === 'transfer') ask(t('Chuyển quyền trưởng nhóm'), t('Bạn sẽ trở thành phó nhóm.'), t('Chuyển quyền'), () => transferGroup(group.id, person.id))
           if (action === 'deputy') void act(() => setDeputy(group.id, person.id, person.role !== 'admin'))
         }}>
-          <option value="">Quản lý</option>
-          {role === 'owner' && <option value="deputy">{person.role === 'admin' ? 'Bỏ quyền phó nhóm' : 'Đặt làm phó nhóm'}</option>}
-          {role === 'owner' && <option value="transfer">Chuyển quyền trưởng nhóm</option>}
-          <option value="remove">Xóa khỏi nhóm</option>
+          <option value="">{t("Quản lý")}</option>
+          {role === 'owner' && <option value="deputy">{person.role === 'admin' ? t('Bỏ quyền phó nhóm') : t('Đặt làm phó nhóm')}</option>}
+          {role === 'owner' && <option value="transfer">{t("Chuyển quyền trưởng nhóm")}</option>}
+          <option value="remove">{t("Xóa khỏi nhóm")}</option>
         </select>}
       </PersonRow>
     })}
     <div className="button-row">
       {role === 'owner' || group.participantIds.length === 1 ? <button className="danger" onClick={() =>
-        ask(`Xóa ${title}`, 'Lịch sử và tệp của tất cả thành viên sẽ bị xóa.', 'Xóa', async () => { await deleteGroup(group.id); deselect(); close() }, true)
-      }>Xóa {title}</button> : role && <button className="danger" onClick={() =>
-        ask(`Rời ${title}`, 'Bạn sẽ mất quyền truy cập hội thoại.', 'Rời nhóm', async () => { await changeMembership(group.id, uid); deselect(); close() }, true)
-      }>Rời {title}</button>}
+        ask(t`Xóa ${title}`, t('Lịch sử và tệp của tất cả thành viên sẽ bị xóa.'), t('Xóa'), async () => { await deleteGroup(group.id); deselect(); close() }, true)
+      }>{t("Xóa")}{' '}{title}</button> : role && <button className="danger" onClick={() =>
+        ask(t`Rời ${title}`, t('Bạn sẽ mất quyền truy cập hội thoại.'), t('Rời nhóm'), async () => { await changeMembership(group.id, uid); deselect(); close() }, true)
+      }>{t("Rời")}{' '}{title}</button>}
     </div>
   </Modal>
 }
@@ -401,36 +402,37 @@ export function Profile({ user, data, presence, blocked, people, setDialog, erro
   return <div className="tab-page profile-page">
     <div className="profile-hero"><Avatar name={data.displayName} photo={data.photoUrl} size={76} />
       <h3>{data.displayName}</h3><p>{user.phoneNumber || user.email}</p>{data.bio && <p>{data.bio}</p>}
-      <button className="secondary" onClick={() => setDialog({ type: 'profile' })}>Chỉnh sửa hồ sơ</button>
+      <button className="secondary" onClick={() => setDialog({ type: 'profile' })}>{t("Chỉnh sửa hồ sơ")}</button>
     </div>
-    <button className="settings-row" onClick={openHistory}><History /><span><strong>Lịch sử cá nhân</strong><small>Xem lại Tin đã đăng</small></span><ChevronRight /></button>
-    <button className="settings-row" onClick={() => setDialog({ type: 'qr' })}><QrCode /><span><strong>Mã QR của tôi</strong><small>Chia sẻ mã để kết bạn</small></span><ChevronRight /></button>
-    <label id="profile-settings" tabIndex={-1} className="settings-row"><CircleUserRound /><span><strong>Trạng thái hoạt động</strong><small>Hiển thị khi bạn đang trực tuyến</small></span>
+    <button className="settings-row" onClick={openHistory}><History /><span><strong>{t("Lịch sử cá nhân")}</strong><small>{t("Xem lại Tin đã đăng")}</small></span><ChevronRight /></button>
+    <button className="settings-row" onClick={() => setDialog({ type: 'qr' })}><QrCode /><span><strong>{t("Mã QR của tôi")}</strong><small>{t("Chia sẻ mã để kết bạn")}</small></span><ChevronRight /></button>
+    <label id="profile-settings" tabIndex={-1} className="settings-row"><CircleUserRound /><span><strong>{t("Trạng thái hoạt động")}</strong><small>{t("Hiển thị khi bạn đang trực tuyến")}</small></span>
       <input type="checkbox" role="switch" checked={presence?.visible === true} onChange={event => setVisibility(user.uid, event.target.checked).catch(error)} /></label>
-    <label className="settings-row"><Bell /><span><strong>Thông báo trên thiết bị này</strong><small>Tin nhắn và cuộc gọi đến</small></span>
+    <label className="settings-row"><Bell /><span><strong>{t("Thông báo trên thiết bị này")}</strong><small>{t("Tin nhắn và cuộc gọi đến")}</small></span>
       <input type="checkbox" role="switch" checked={enabled} disabled={busy} onChange={async event => {
         const on = event.target.checked
         setBusy(true)
-        try { await (on ? configureNotifications(user.uid, true) : disableNotifications(user.uid)); setEnabled(on); notify(on ? 'Đã bật thông báo.' : 'Đã tắt thông báo.') }
+        try { await (on ? configureNotifications(user.uid, true) : disableNotifications(user.uid)); setEnabled(on); notify(on ? t('Đã bật thông báo.') : t('Đã tắt thông báo.')) }
         catch (failure) { error(failure) } finally { setBusy(false) }
       }} /></label>
-    <label className="settings-row"><Eye /><span><strong>Xem trước tin nhắn</strong><small>Hiện nội dung trong thông báo của thiết bị</small></span>
+    <label className="settings-row"><Eye /><span><strong>{t("Xem trước tin nhắn")}</strong><small>{t("Hiện nội dung trong thông báo của thiết bị")}</small></span>
       <input type="checkbox" role="switch" checked={preview} disabled={savingPreview} onChange={async event => {
         const value = event.target.checked
         setSavingPreview(true)
         try { await saveNotificationPreferences(user.uid, { showPreview: value }); setPreview(value) }
         catch (failure) { error(failure) } finally { setSavingPreview(false) }
       }} /></label>
-    <button className="settings-row" onClick={() => setDialog({ type: 'password' })}><LockKeyhole /><span><strong>Đổi mật khẩu</strong></span><ChevronRight /></button>
-    <button className="settings-row" onClick={() => setDialog({ type: 'blocked', blocked, people })}><Shield /><span><strong>Danh sách chặn</strong><small>{blocked.length} tài khoản</small></span><ChevronRight /></button>
-    <button className="settings-row danger-text" onClick={signout}><LogOut /><span><strong>Đăng xuất</strong></span><ChevronRight /></button>
+    <LanguagePicker />
+    <button className="settings-row" onClick={() => setDialog({ type: 'password' })}><LockKeyhole /><span><strong>{t("Đổi mật khẩu")}</strong></span><ChevronRight /></button>
+    <button className="settings-row" onClick={() => setDialog({ type: 'blocked', blocked, people })}><Shield /><span><strong>{t("Danh sách chặn")}</strong><small>{blocked.length}{' '}{t("tài khoản")}</small></span><ChevronRight /></button>
+    <button className="settings-row danger-text" onClick={signout}><LogOut /><span><strong>{t("Đăng xuất")}</strong></span><ChevronRight /></button>
   </div>
 }
 
 export function BlockedList({ blocked, people, error, close }) {
-  return <Modal title="Danh sách chặn" onClose={close}>
-    {blocked.length ? blocked.map(id => <PersonRow key={id} person={people[id] || { displayName: 'Người dùng UTEChat' }}>
-      <button className="secondary compact" onClick={() => blockUser(id, false).catch(error)}>Bỏ chặn</button></PersonRow>)
-      : <Empty icon={Shield} title="Chưa có tài khoản bị chặn" />}
+  return <Modal title={t("Danh sách chặn")} onClose={close}>
+    {blocked.length ? blocked.map(id => <PersonRow key={id} person={people[id] || { displayName: t('Người dùng UTEChat') }}>
+      <button className="secondary compact" onClick={() => blockUser(id, false).catch(error)}>{t("Bỏ chặn")}</button></PersonRow>)
+      : <Empty icon={Shield} title={t("Chưa có tài khoản bị chặn")} />}
   </Modal>
 }

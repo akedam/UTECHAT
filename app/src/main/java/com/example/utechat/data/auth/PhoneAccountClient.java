@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.example.utechat.BuildConfig;
 import com.example.utechat.R;
 import com.example.utechat.data.backend.BackendClient;
 import com.google.android.gms.tasks.Tasks;
@@ -24,13 +25,20 @@ public final class PhoneAccountClient {
 
     private PhoneAccountClient() { }
 
-    public interface Result<T> { void onSuccess(T value); void onError(int message); }
+    public interface Result<T> {
+        void onSuccess(T value);
+        void onError(int message);
+        default void onError(int message, int retryAfterSeconds) { onError(message); }
+    }
 
     public static synchronized FirebaseAuth verifier(Context context) {
         FirebaseApp app;
         try { app = FirebaseApp.getInstance(VERIFICATION_APP); }
         catch (IllegalStateException missing) {
             app = FirebaseApp.initializeApp(context.getApplicationContext(), FirebaseApp.getInstance().getOptions(), VERIFICATION_APP);
+            FirebaseAuth auth = FirebaseAuth.getInstance(app);
+            if (BuildConfig.OTP_DEMO) auth.useEmulator(BuildConfig.OTP_DEMO_HOST, 9099);
+            return auth;
         }
         return FirebaseAuth.getInstance(app);
     }
@@ -61,7 +69,8 @@ public final class PhoneAccountClient {
                 var response = BackendClient.phoneAuth(action, input, proofToken);
                 if (!response.ok()) {
                     int error = errorLabel(response);
-                    MAIN.post(() -> callback.onError(error));
+                    int retryAfter = (response.status == 429) ? response.json().optInt("retryAfter", 60) : 0;
+                    MAIN.post(() -> callback.onError(error, retryAfter));
                     return;
                 }
                 String token = response.json().getString("token");

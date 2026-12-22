@@ -55,7 +55,8 @@ function createPhoneAuth({ auth, db, now, requireValue }) {
       const saved = (await tx.get(attempt)).data();
       const time = now();
       const current = saved?.until > time ? saved : { count: 0, until: time + attemptWindow };
-      requireValue(current.count < maxAttempts, 429, "phone-login-rate-limited");
+      requireValue(current.count < maxAttempts, 429, "phone-login-rate-limited",
+        Math.ceil((current.until - time) / 1000));
       tx.set(attempt, { ...current, count: current.count + 1 });
       return current.until;
     });

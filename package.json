@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "demo:otp": "firebase emulators:exec --project demo-utechat --only auth,firestore,database \"node server/call-token/test/phone-demo.cjs --web\"",
     "test:rules": "node --test tests/firebase-rules.test.mjs"
   },
   "devDependencies": {

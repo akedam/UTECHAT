@@ -1,4 +1,5 @@
 import { api, auth } from './firebase'
+import { callTime } from './call-clock'
 
 const prefix = uid => `utechat.web.pending.${uid}.`
 const memory = new Map()
@@ -34,8 +35,10 @@ export function watchNetworkJobs(uid, finalizeCall) {
     await Promise.all(selected.map(async ([key, job]) => {
       running.add(key)
       try {
+        const now = job?.kind === 'message' ? Date.now() : callTime()
+        if (job && now === null) return
         try {
-          if (job?.expiresAt > Date.now()) {
+          if (job?.expiresAt > now) {
             if (job.kind === 'call-status') await finalizeCall(job.data)
             else if (job.kind === 'message' || job.kind === 'invite') {
               await api(job.kind === 'message' ? '/api/message-notify' : '/api/call-invite',

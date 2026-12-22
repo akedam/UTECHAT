@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="phone_otp_background">#F3F8FF</color>
+    <color name="phone_otp_border">#D8E7FD</color>
+    <string name="phone_create_account">Tạo tài khoản</string>
+    <string name="phone_reset_title">Quên mật khẩu</string>
+    <string name="phone_return_to_login">Quay lại đăng nhập</string>
     <string name="phone_login">Đăng nhập bằng số điện thoại</string>
     <string name="phone_register">Đăng ký bằng số điện thoại</string>
     <string name="phone_number">Số điện thoại</string>
@@ -8,6 +13,7 @@
     <string name="phone_password_policy">Dùng mật khẩu từ 8 ký tự, tối đa 256 byte.</string>
     <string name="phone_wrong_credentials">Số điện thoại hoặc mật khẩu chưa đúng.</string>
     <string name="phone_login_rate_limited">Đăng nhập sai quá nhiều lần. Hãy chờ trước khi thử lại.</string>
+    <string name="phone_login_retry_wait">Thử lại sau %1$d giây</string>
     <string name="phone_password_reused">Mật khẩu mới trùng với một mật khẩu gần đây.</string>
     <string name="phone_account_exists">Số này đã có tài khoản. Hãy đăng nhập hoặc khôi phục mật khẩu.</string>
     <string name="phone_reset_unavailable">Số điện thoại này chưa được thiết lập để đăng nhập UTEChat.</string>
@@ -17,7 +23,20 @@
     <string name="phone_resend_code">Gửi lại mã OTP</string>
     <string name="phone_otp_code">Mã OTP 6 số</string>
     <string name="phone_verify_continue">Xác minh và tiếp tục</string>
-    <string name="phone_code_sent">Đã gửi mã xác minh tới %1$s.</string>
+    <string name="phone_code_sent">Đã yêu cầu mã cho %1$s.</string>
+    <string name="phone_otp_section">Xác minh số điện thoại</string>
+    <string name="phone_otp_session_hint">Nhập mã 6 chữ số từ lần yêu cầu trên thiết bị này.</string>
+    <string name="phone_login_hint">Dùng số điện thoại và mật khẩu của bạn để vào UTEChat.</string>
+    <string name="phone_register_hint">Xác minh số điện thoại để tạo tài khoản UTEChat.</string>
+    <string name="phone_new_password_hint">Xác minh số điện thoại để đặt mật khẩu mới.</string>
+    <string name="phone_sms_billing_disabled">Dự án Firebase chưa bật gửi SMS cho số điện thoại thật.</string>
+    <string name="phone_edit_number">Sửa số điện thoại</string>
+    <string name="phone_password_minimum">Mật khẩu cần ít nhất 8 ký tự.</string>
+    <string name="phone_sms_quota">Dịch vụ gửi mã đã đạt giới hạn. Hãy thử lại sau.</string>
+    <string name="phone_app_verification_error">Chưa xác minh được bản Android này. Hãy thử với bản UTEChat mới nhất.</string>
+    <string name="phone_otp_demo_hint">OTP demo hiện trong PowerShell trên máy tính.</string>
+    <string name="phone_otp_demo_ready">Đã tạo mã OTP demo cho %1$s. Xem mã trong PowerShell.</string>
+    <string name="phone_otp_demo_network_denied">Hãy cho phép UTEChat OTP Demo truy cập mạng cục bộ để kết nối Firebase trên máy tính.</string>
     <string name="phone_auto_verified">Thiết bị đã tự xác minh số điện thoại. Bạn có thể tiếp tục.</string>
     <string name="phone_sms_limited">Đã yêu cầu quá nhiều mã. Hãy đợi trước khi thử lại.</string>
     <string name="phone_sms_error">Chưa xác minh được số. Hãy kiểm tra kết nối và thử lại.</string>

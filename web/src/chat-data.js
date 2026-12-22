@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import {
   collection, deleteDoc, deleteField, doc, endAt, FieldPath, getDoc, getDocFromServer, getDocs, limit,
   onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, startAfter,
@@ -7,6 +8,7 @@ import { onDisconnect, onValue, push, ref, remove, serverTimestamp as databaseTi
 import { updateProfile } from 'firebase/auth'
 import { api, auth, backend, db, presenceDb } from './firebase'
 import { queueNetworkJob } from './network-jobs'
+import { writePushJob } from './push-outbox'
 import { normalizePhoneNumber } from './phone-number'
 
 export const reactions = ['❤️', '😆', '😮', '😢', '😡', '👍', '😂', '😍', '🔥', '👏', '🎉', '💯', '🙌', '🙏', '👎']
@@ -36,7 +38,7 @@ export async function ensureProfile(user) {
   if (own.exists() && pub) return read(own)
   const data = own.data() || pub || user
   return saveProfile({
-    displayName: data.displayName || 'Người dùng UTEChat', bio: data.bio || '',
+    displayName: data.displayName || t('Người dùng UTEChat'), bio: data.bio || '',
     photoUrl: data.photoUrl || data.photoURL || ''
   })
 }
@@ -44,11 +46,11 @@ export async function ensureProfile(user) {
 export async function saveProfile({ displayName, bio, photoUrl }) {
   const user = auth.currentUser
   const name = displayName.trim()
-  if (!name || name.length > 80) throw new Error('Tên hiển thị phải có từ 1 đến 80 ký tự.')
+  if (!name || name.length > 80) throw new Error(t('Tên hiển thị phải có từ 1 đến 80 ký tự.'))
   const url = photoUrl.trim()
   if (url && (url.length > 2048 || (new URL(url).protocol !== 'https:' &&
     !(import.meta.env.DEV && new URL(url).origin === location.origin)))) {
-    throw new Error('Ảnh đại diện cần dùng địa chỉ HTTPS.')
+    throw new Error(t('Ảnh đại diện cần dùng địa chỉ HTTPS.'))
   }
   const now = Date.now()
   const publicData = { uid: user.uid, displayName: name, searchName: name.toLowerCase(), photoUrl: url || null, updatedAt: now }
@@ -63,7 +65,7 @@ export async function saveProfile({ displayName, bio, photoUrl }) {
 }
 
 export async function uploadAvatar(file) {
-  if (file.size > 20 * 1024 * 1024) throw new Error('Hãy chọn ảnh nhỏ hơn 20 MB.')
+  if (file.size > 20 * 1024 * 1024) throw new Error(t('Hãy chọn ảnh nhỏ hơn 20 MB.'))
   const source = URL.createObjectURL(file)
   let bytes
   try {
@@ -79,11 +81,11 @@ export async function uploadAvatar(file) {
     context.drawImage(image, (image.naturalWidth - size) / 2, (image.naturalHeight - size) / 2, size, size, 0, 0, 384, 384)
     bytes = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .8))
   } catch {
-    throw new Error('Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG.')
+    throw new Error(t('Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG.'))
   } finally {
     URL.revokeObjectURL(source)
   }
-  if (!bytes || bytes.size > 192 * 1024) throw new Error('Ảnh đại diện vượt quá dung lượng cho phép.')
+  if (!bytes || bytes.size > 192 * 1024) throw new Error(t('Ảnh đại diện vượt quá dung lượng cho phép.'))
   const result = await api('/api/avatar', { method: 'PUT', body: bytes, type: 'image/jpeg' })
   return new URL(result.path, backend || location.origin).href
 }
@@ -148,7 +150,7 @@ export async function openDirect(peer) {
   }
   if (await exists()) return id
   const [own, other] = await Promise.all([profile(uid), profile(peer)])
-  if (!own || !other) throw new Error('Không tìm thấy hồ sơ.')
+  if (!own || !other) throw new Error(t('Không tìm thấy hồ sơ.'))
   try {
     await setDoc(target, { ...initial(Date.now()), type: 'direct', participantIds: [uid, peer],
       participantSummaries: { [uid]: card(own), [peer]: card(other) } })
@@ -163,8 +165,8 @@ export async function createGroup(name, people) {
   const title = name.trim()
   const uid = me()
   const selected = [...new Map(people.filter(person => person.id !== uid).map(person => [person.id, person])).values()]
-  if (selected.length < 2 || selected.length > 4) throw new Error('Chọn từ 2 đến 4 bạn bè để tạo nhóm.')
-  if (!title || title.length > 80) throw new Error('Tên nhóm phải có từ 1 đến 80 ký tự.')
+  if (selected.length < 2 || selected.length > 4) throw new Error(t('Chọn từ 2 đến 4 bạn bè để tạo nhóm.'))
+  if (!title || title.length > 80) throw new Error(t('Tên nhóm phải có từ 1 đến 80 ký tự.'))
   const owner = await profile(uid)
   const all = [owner, ...selected]
   const now = Date.now()
@@ -192,11 +194,11 @@ export const transferGroup = (id, uid) => {
 export function changeMembership(id, uid, addPerson) {
   return runTransaction(db, async tx => {
     const current = (await tx.get(root(id))).data()
-    if (!current) throw new Error('Nhóm này không còn tồn tại.')
+    if (!current) throw new Error(t('Nhóm này không còn tồn tại.'))
     const alreadyMember = current.participantIds.includes(uid)
     if (alreadyMember === Boolean(addPerson)) return
     if (addPerson && current.participantIds.length >= (current.isCommunity ? 10 : 5)) {
-      throw new Error(current.isCommunity ? 'Cộng đồng đã đủ 10 thành viên.' : 'Nhóm đã đạt thành viên tối đa, hãy nâng lên cộng đồng.')
+      throw new Error(current.isCommunity ? t('Cộng đồng đã đủ 10 thành viên.') : t('Nhóm đã đạt thành viên tối đa, hãy nâng lên cộng đồng.'))
     }
     const summaries = { ...current.participantSummaries }
     const now = Date.now()
@@ -233,14 +235,15 @@ export function markRead(conversation, message) {
 }
 
 export function messagePreview(message) {
-  if (!message) return 'Tin nhắn'
-  if (message.type === 'image') return 'Hình ảnh'
-  if (message.type === 'voice') return 'Tin nhắn thoại'
+  if (!message) return t('Tin nhắn')
+  if (message.type === 'image') return t('Hình ảnh')
+  if (message.type === 'voice') return t('Tin nhắn thoại')
+  if (message.type === 'recalled') return t(recallText)
   if (message.type === 'poll') return message.pollQuestion || message.content
-  return message.content || 'Tin nhắn'
+  return message.content || t('Tin nhắn')
 }
 export function historyPreview(conversation) {
-  return messagePreview({ type: conversation.lastMessageType, content: conversation.lastMessage || 'Chưa có tin nhắn' })
+  return messagePreview({ type: conversation.lastMessageType, content: conversation.lastMessage || t('Chưa có tin nhắn') })
 }
 export function unread(conversation, uid, hidden) {
   const mark = conversation.readStates?.[uid]
@@ -282,14 +285,15 @@ export async function sendMessage(conversation, data, reply) {
   await runTransaction(db, async tx => {
     const current = (await tx.get(root(conversation))).data()
     const sender = (await tx.get(doc(cards, uid))).data()
-    if (!current || !sender) throw new Error('Không tìm thấy hội thoại.')
+    if (!current || !sender) throw new Error(t('Không tìm thấy hội thoại.'))
     const entry = { ...message, senderName: sender.displayName }
     if (reply && ['text', 'image'].includes(message.type)) {
       const original = (await tx.get(messageRef(conversation, reply.id))).data()
-      if (!original || original.type === 'recalled') throw new Error('Tin nhắn được trích dẫn đã bị thu hồi.')
+      if (!original || original.type === 'recalled') throw new Error(t('Tin nhắn được trích dẫn đã bị thu hồi.'))
       entry.reply = { id: reply.id, name: original.senderName || '', text: original.content || '', type: original.type }
     }
     writeSummary(tx, conversation, target, entry, uid, Math.max(Date.now(), (current.lastMessageAt || 0) + 1))
+    writePushJob(tx, 'message', conversation, target.id, uid)
   })
   queueNetworkJob(uid, 'message', target.id, { conversationId: conversation, messageId: target.id }, Date.now() + 86_400_000)
   return target.id
@@ -301,7 +305,7 @@ export const react = (id, mid, emoji) => runTransaction(db, async tx => {
   const target = messageRef(id, mid)
   const uid = me()
   const message = (await tx.get(target)).data()
-  if (!message || message.type === 'recalled') throw new Error('Tin nhắn đã bị thu hồi.')
+  if (!message || message.type === 'recalled') throw new Error(t('Tin nhắn đã bị thu hồi.'))
   tx.update(target, new FieldPath('reactions', uid), message.reactions?.[uid] === emoji ? deleteField() : emoji)
 })
 export const hide = (id, mid) => setDoc(doc(db, 'users', me(), 'hiddenMessages', `${id}:${mid}`), { conversationId: id, messageId: mid })
@@ -325,7 +329,7 @@ export const blockUser = (uid, block) => {
 export async function reportUser(conversationId, uid, reason, messageId) {
   const target = doc(db, 'userReports', me(), 'targets', uid)
   await runTransaction(db, async tx => {
-    if ((await tx.get(target)).exists()) throw new Error('Bạn đã báo cáo tài khoản này.')
+    if ((await tx.get(target)).exists()) throw new Error(t('Bạn đã báo cáo tài khoản này.'))
     tx.set(target, { conversationId, reason, createdAt: serverTimestamp(), ...(messageId ? { messageId } : {}) })
   })
 }

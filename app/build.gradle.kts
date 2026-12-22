@@ -8,6 +8,13 @@ val storageEmulatorHost = providers.gradleProperty("utechatStorageEmulatorHost")
 val storageEmulatorPort = providers.gradleProperty("utechatStorageEmulatorPort").orElse("19199").get().toInt()
 val authEmulatorPort = providers.gradleProperty("utechatAuthEmulatorPort").orElse("19099").get().toInt()
 val useStorageEmulator = providers.gradleProperty("utechatUseStorageEmulator").orElse("true").get().toBooleanStrict()
+val localSettings = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+val otpDemoHost = providers.gradleProperty("utechatOtpDemoHost")
+    .orElse(localSettings.getProperty("utechatOtpDemoHost", "10.0.2.2")).get()
+require(otpDemoHost == "10.0.2.2" || otpDemoHost == "127.0.0.1")
 // Local public client settings; the App Certificate is never read by Android builds.
 val agoraLocal = Properties().apply {
     val settings = rootProject.file("agora.local.properties")
@@ -40,8 +47,8 @@ android {
         applicationId = "com.example.utechat"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.0.10"
+        versionCode = 14
+        versionName = "1.0.13"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "STORAGE_EMULATOR_HOST", "\"${storageEmulatorHost.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
@@ -50,6 +57,8 @@ android {
         buildConfigField("String", "AGORA_APP_ID", "\"${agoraAppId.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "AGORA_TOKEN_SERVER_URL", "\"${agoraTokenServerUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("boolean", "USE_BACKEND_MEDIA", useBackendMedia.toString())
+        buildConfigField("boolean", "OTP_DEMO", "false")
+        buildConfigField("String", "OTP_DEMO_HOST", "\"$otpDemoHost\"")
     }
 
     signingConfigs {
@@ -65,6 +74,13 @@ android {
     buildTypes {
         debug {
             buildConfigField("boolean", "USE_STORAGE_EMULATOR", useStorageEmulator.toString())
+        }
+        create("otpDemo") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".otpdemo"
+            matchingFallbacks += "debug"
+            buildConfigField("boolean", "OTP_DEMO", "true")
+            buildConfigField("boolean", "USE_STORAGE_EMULATOR", "false")
         }
         release {
             if (testerSigning.getProperty("storeFile") != null) signingConfig = signingConfigs.getByName("tester")

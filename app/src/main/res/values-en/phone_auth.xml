@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="phone_create_account">Create account</string>
+    <string name="phone_reset_title">Forgot password</string>
+    <string name="phone_return_to_login">Back to sign in</string>
     <string name="phone_login">Sign in with phone number</string>
     <string name="phone_register">Sign up with phone number</string>
     <string name="phone_number">Phone number</string>
@@ -8,6 +11,7 @@
     <string name="phone_password_policy">Use a password with at least 8 characters and at most 256 bytes.</string>
     <string name="phone_wrong_credentials">Incorrect phone number or password.</string>
     <string name="phone_login_rate_limited">Too many attempts. Wait before trying again.</string>
+    <string name="phone_login_retry_wait">Try again in %1$d s</string>
     <string name="phone_password_reused">Choose a different password from your recent passwords.</string>
     <string name="phone_account_exists">This number already has an account. Sign in or reset the password.</string>
     <string name="phone_reset_unavailable">This number is not set up for UTEChat sign-in.</string>
@@ -17,9 +21,22 @@
     <string name="phone_resend_code">Resend OTP</string>
     <string name="phone_otp_code">6-digit OTP</string>
     <string name="phone_verify_continue">Verify and continue</string>
-    <string name="phone_code_sent">A verification code was sent to %1$s.</string>
+    <string name="phone_code_sent">A verification code was requested for %1$s.</string>
+    <string name="phone_otp_section">Verify phone number</string>
+    <string name="phone_otp_session_hint">Enter the 6-digit code from the request you made on this device.</string>
+    <string name="phone_edit_number">Edit phone number</string>
+    <string name="phone_password_minimum">Use at least 8 characters.</string>
+    <string name="phone_sms_quota">The verification service has reached its limit. Try again later.</string>
+    <string name="phone_app_verification_error">This Android build could not be verified. Try the latest version of UTEChat.</string>
+    <string name="phone_otp_demo_hint">Find your demo OTP in PowerShell on your computer.</string>
+    <string name="phone_otp_demo_ready">Your demo OTP for %1$s is ready. Check PowerShell for the code.</string>
+    <string name="phone_otp_demo_network_denied">Allow local network access so UTEChat OTP Demo can reach Firebase on your computer.</string>
     <string name="phone_auto_verified">This device verified your number automatically. You can continue.</string>
     <string name="phone_sms_limited">Too many code requests. Wait before trying again.</string>
     <string name="phone_sms_error">Could not verify this number. Check your connection and try again.</string>
     <string name="phone_code_invalid">Enter a valid, unexpired 6-digit OTP.</string>
+    <string name="phone_login_hint">Use your phone number and password to sign in to UTEChat.</string>
+    <string name="phone_register_hint">Verify your phone number to create a UTEChat account.</string>
+    <string name="phone_new_password_hint">Verify your phone number to set a new password.</string>
+    <string name="phone_sms_billing_disabled">The Firebase project is not set up to send text messages to real numbers.</string>
 </resources>

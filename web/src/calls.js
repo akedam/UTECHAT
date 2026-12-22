@@ -1,11 +1,14 @@
+import { getLanguage, t } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import {
   collection, doc, getDoc, limit, onSnapshot, orderBy, query,
-  runTransaction, setDoc, where
+  runTransaction, where, writeBatch
 } from 'firebase/firestore'
 import { api, backend, db } from './firebase'
 import { messageRef, profile, read, watch, writeSummary } from './chat-data'
 import { queueNetworkJob, watchNetworkJobs } from './network-jobs'
+import { writePushJob } from './push-outbox'
+import { callTime, syncCallTime, whenCallTimeReady } from './call-clock'
 import { useOnline } from './ui'
 
 const terminal = ['ended', 'failed', 'missed', 'rejected', 'busy']
@@ -15,6 +18,13 @@ const callKind = media => media === 'video' ? 'video' : 'thoại'
 export function callHistoryTitle(content = '') {
   if (!/^(📞 Cuộc gọi thoại|📹 Cuộc gọi video)/u.test(content)) return null
   const media = content.startsWith('📹') ? 'video' : 'audio'
+  if (getLanguage() === 'en') {
+    const kind = media === 'video' ? 'Video call' : 'Voice call'
+    const title = / nhỡ|chưa được trả lời/.test(content) ? `Missed ${kind.toLowerCase()}` :
+      /từ chối/.test(content) ? `${kind} declined` : /đang bận/.test(content) ? `${kind} declined because the recipient is busy` :
+        /không kết nối/.test(content) ? `${kind} failed` : `${kind} ended`
+    return { media, title }
+  }
   return { media, title: / nhỡ|chưa được trả lời/.test(content)
     ? 'Đã nhỡ cuộc gọi ' + callKind(media) : content.slice(content.indexOf(' ') + 1) }
 }
@@ -27,18 +37,20 @@ function historyText(call, status, expired) {
 }
 
 async function setStatus(id, uid, nextStatus) {
+  await syncCallTime()
   const target = doc(calls, id)
   return runTransaction(db, async tx => {
     const call = (await tx.get(target)).data()
     if (!call || terminal.includes(call.status)) return call?.status
     const incoming = uid === call.calleeUid
-    const expired = Date.now() >= call.expiresAt
+    const serverTime = callTime()
+    const expired = serverTime >= call.expiresAt
     if (nextStatus === 'expired' && (call.status !== 'ringing' || !expired)) return call.status
     const status = nextStatus === 'expired' ? (incoming ? 'missed' : 'ended') : nextStatus
-    if (call.status === 'ringing' && incoming && status === 'accepted' && expired) throw new Error('Cuộc gọi đã hết thời gian chờ.')
+    if (call.status === 'ringing' && incoming && status === 'accepted' && expired) throw new Error(t('Cuộc gọi đã hết thời gian chờ.'))
     if (call.status === 'ringing' && incoming && ['ended', 'failed'].includes(status)) return call.status
     if (call.status === 'accepted' && ['accepted', 'busy', 'rejected'].includes(status)) return call.status
-    const now = Math.max(Date.now(), call.updatedAt)
+    const now = Math.max(serverTime, call.updatedAt)
     if (terminal.includes(status)) {
       const conversation = (await tx.get(doc(db, 'conversations', call.conversationId))).data()
       const user = (await tx.get(doc(db, 'publicProfiles', uid))).data()
@@ -53,7 +65,7 @@ async function setStatus(id, uid, nextStatus) {
 }
 
 async function openMedia(mode) {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Hãy mở UTEChat qua HTTPS để sử dụng mic và camera.')
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('Hãy mở UTEChat qua HTTPS để sử dụng mic và camera.'))
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' ? { facingMode: 'user' } : false })
   return stream
 }
@@ -64,7 +76,7 @@ function connectRtc(call, stream, connected) {
   let client
   let closed = false
   let queue
-  const guard = () => { if (closed) throw new Error('Cuộc gọi đã đóng.') }
+  const guard = () => { if (closed) throw new Error(t('Cuộc gọi đã đóng.')) }
   const session = {
     remoteTracks: new Map(),
     localVideo: null,
@@ -153,7 +165,7 @@ function connectRtc(call, stream, connected) {
         const renewed = await api('/api/rtc-token', { body: { callId: call.id } })
         if (!closed) await client.renewToken(renewed.token)
       } catch {
-        if (!closed) connected({ type: 'error', error: new Error('Không thể gia hạn kết nối cuộc gọi.') })
+        if (!closed) connected({ type: 'error', error: new Error(t('Không thể gia hạn kết nối cuộc gọi.')) })
       }
     })
     tracks.push(Agora.createCustomAudioTrack({ mediaStreamTrack: stream.getAudioTracks()[0] }))
@@ -188,7 +200,7 @@ export function useCall(uid, error) {
   const dismissed = useRef(new Set())
   useEffect(() => watchNetworkJobs(uid, ({ id, status }) => setStatus(id, uid, status)), [uid])
   const closeOnServer = (id, status) =>
-    queueNetworkJob(uid, 'call-status', id, { id, status }, Date.now() + 86_400_000)
+    queueNetworkJob(uid, 'call-status', id, { id, status }, callTime() + 86_400_000)
   const updateActive = call => { activeRef.current = call; setActive(call) }
   const clear = () => {
     rtc.current?.close()
@@ -205,19 +217,24 @@ export function useCall(uid, error) {
   useEffect(() => {
     const users = where('participants', 'array-contains', uid)
     let fallback
+    let cancelClockWait
     const receive = list => {
-      const ringing = list.filter(call => call.calleeUid === uid && call.status === 'ringing')
-      const next = ringing.find(call => call.expiresAt > Date.now() && call.id !== activeRef.current?.id &&
-        !dismissed.current.has(call.id))
-      waitingRef.current = next || null
-      setWaiting(waitingRef.current)
+      cancelClockWait?.()
+      cancelClockWait = whenCallTimeReady(() => {
+        const ringing = list.filter(call => call.calleeUid === uid && call.status === 'ringing')
+        const now = callTime()
+        const next = ringing.find(call => call.expiresAt > now && call.id !== activeRef.current?.id &&
+          !dismissed.current.has(call.id))
+        waitingRef.current = next || null
+        setWaiting(waitingRef.current)
+      })
     }
     const cancel = watch(query(calls, users, where('calleeUid', '==', uid),
       where('status', '==', 'ringing'), orderBy('createdAt'), limit(10)), receive, failure => {
       if (failure.code === 'failed-precondition') fallback = watch(query(calls, users), receive, error)
       else error(failure)
     })
-    return () => { cancel(); fallback?.(); rtc.current?.close(); stream.current?.getTracks().forEach(track => track.stop()) }
+    return () => { cancelClockWait?.(); cancel(); fallback?.(); rtc.current?.close(); stream.current?.getTracks().forEach(track => track.stop()) }
   }, [uid, error])
 
   useEffect(() => {
@@ -238,7 +255,7 @@ export function useCall(uid, error) {
         if (activeRef.current?.id === id) clear()
         error(err)
       })
-    }, Math.max(0, expiresAt - Date.now()))
+    }, Math.max(1, expiresAt - callTime()))
     return () => clearTimeout(timer)
   }, [displayed?.id, displayed?.status, uid, error])
 
@@ -280,15 +297,15 @@ export function useCall(uid, error) {
       if (activeRef.current?.id !== id) return
       closeOnServer(id, 'failed')
       clear()
-      error(new Error('Cuộc gọi đã kết thúc do mất kết nối.'))
+      error(new Error(t('Cuộc gọi đã kết thúc do mất kết nối.')))
     }, 30_000)
     return () => clearTimeout(timer)
   }, [active?.id, reconnecting, uid, error])
 
   useEffect(() => {
     if (!media.ready || (!media.audio && !media.video)) return
-    const start = Date.now()
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000)
+    const start = performance.now()
+    const timer = setInterval(() => setSeconds(Math.floor((performance.now() - start) / 1000)), 1000)
     return () => clearInterval(timer)
   }, [media.ready, Boolean(media.audio || media.video)])
 
@@ -301,39 +318,43 @@ export function useCall(uid, error) {
   return {
     displayed, busy, media, muted, rear, seconds, reconnecting, preview: stream.current,
     outgoing: (conversation, mediaType) => act(async () => {
-      if (activeRef.current || waiting) throw new Error('Bạn đang có một cuộc gọi.')
-      if (!navigator.onLine) throw new Error('Hãy kết nối mạng để gọi.')
+      if (activeRef.current || waiting) throw new Error(t('Bạn đang có một cuộc gọi.'))
+      if (!navigator.onLine) throw new Error(t('Hãy kết nối mạng để gọi.'))
       const peer = conversation.participantIds.find(value => value !== uid)
       const local = await openMedia(mediaType)
       try {
         const response = await fetch(backend + '/healthz',
           { cache: 'no-store', signal: AbortSignal.timeout?.(65_000) })
         if (!response.ok) throw new Error('backend unavailable')
+        await syncCallTime()
       } catch {
         local.getTracks().forEach(track => track.stop())
-        throw new Error('Chưa kết nối được máy chủ cuộc gọi. Hãy thử lại.')
+        throw new Error(t('Chưa kết nối được máy chủ cuộc gọi. Hãy thử lại.'))
       }
-      if (activeRef.current || (waitingRef.current?.expiresAt > Date.now())) {
+      if (activeRef.current || (waitingRef.current?.expiresAt > callTime())) {
         local.getTracks().forEach(track => track.stop())
-        throw new Error('Bạn đang có một cuộc gọi.')
+        throw new Error(t('Bạn đang có một cuộc gọi.'))
       }
       const target = doc(calls)
-      const now = Date.now()
+      const now = callTime()
       const data = { conversationId: conversation.id, callerUid: uid, calleeUid: peer,
         participants: [uid, peer], channelName: target.id, mediaType, status: 'ringing',
         createdAt: now, updatedAt: now, expiresAt: now + 45_000 }
-      try { await setDoc(target, data) } catch (err) { local.getTracks().forEach(track => track.stop()); throw err }
+      const batch = writeBatch(db)
+      batch.set(target, data)
+      writePushJob(batch, 'call', conversation.id, target.id, uid)
+      try { await batch.commit() } catch (err) { local.getTracks().forEach(track => track.stop()); throw err }
       stream.current = local
       updateActive({ id: target.id, ...data })
       queueNetworkJob(uid, 'invite', target.id, { callId: target.id }, data.expiresAt)
     }),
     answer: () => act(async () => {
-      if (!waiting || waiting.expiresAt <= Date.now()) return
-      if (!navigator.onLine) throw new Error('Hãy kết nối mạng để trả lời cuộc gọi.')
+      if (!waiting || waiting.expiresAt <= callTime()) return
+      if (!navigator.onLine) throw new Error(t('Hãy kết nối mạng để trả lời cuộc gọi.'))
       const local = await openMedia(waiting.mediaType)
       try {
         const status = await setStatus(waiting.id, uid, 'accepted')
-        if (status !== 'accepted') throw new Error('Cuộc gọi đã kết thúc.')
+        if (status !== 'accepted') throw new Error(t('Cuộc gọi đã kết thúc.'))
         stream.current = local
         updateActive({ ...waiting, status })
         setWaiting(null)
@@ -366,7 +387,7 @@ export function useCall(uid, error) {
       try { await session.switchCamera(rear ? 'user' : 'environment') }
       catch (failure) {
         if (failure.name === 'OverconstrainedError' || failure.name === 'NotFoundError')
-          throw new Error('Thiết bị không có camera còn lại.')
+          throw new Error(t('Thiết bị không có camera còn lại.'))
         throw failure
       }
       if (rtc.current === session) setRear(!rear)

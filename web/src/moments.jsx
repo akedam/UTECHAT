@@ -1,3 +1,4 @@
+import { getLocale, t } from './i18n'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, Camera, ChevronDown, Clock, CloudSun, Download, Flag, Grid2X2, Images, MapPin, Music, Palette, RotateCw, Send, Share, Shield, SmilePlus, Star, Trash2, Type, UsersRound, X } from 'lucide-react'
 import { api } from './firebase'
@@ -43,14 +44,14 @@ const publishErrors = {
 
 function elapsed(time) {
   const minutes = Math.max(0, Math.floor((Date.now() - time) / 60_000))
-  if (!minutes) return 'Vừa xong'
-  if (minutes < 60) return minutes + ' phút trước'
-  if (minutes < 1440) return Math.floor(minutes / 60) + ' giờ trước'
-  if (minutes < 10_080) return Math.floor(minutes / 1440) + ' ngày trước'
-  return new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'numeric', year: 'numeric' }).format(time)
+  if (!minutes) return t('Vừa xong')
+  if (minutes < 60) return minutes + t(' phút trước')
+  if (minutes < 1440) return Math.floor(minutes / 60) + t(' giờ trước')
+  if (minutes < 10_080) return Math.floor(minutes / 1440) + t(' ngày trước')
+  return new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'numeric', year: 'numeric' }).format(time)
 }
 
-function TinPhoto({ id, eager = false, opened, zoom, label = 'Xem ảnh toàn màn hình', caption, style }) {
+function TinPhoto({ id, eager = false, opened, zoom, label = t('Xem ảnh toàn màn hình'), caption, style }) {
   const element = useRef(null)
   const pictureElement = useRef(null)
   const [visible, setVisible] = useState(eager)
@@ -81,13 +82,13 @@ function TinPhoto({ id, eager = false, opened, zoom, label = 'Xem ảnh toàn m�
     if (pictureElement.current?.naturalWidth) opened?.()
   }, [opened])
   const content = image?.url && <><img ref={pictureElement} src={image.url} onLoad={opened}
-    onError={() => setResult({ id, attempt, error: new Error('Không đọc được ảnh.') })} alt="Ảnh tin" />
+    onError={() => setResult({ id, attempt, error: new Error(t('Không đọc được ảnh.')) })} alt={t("Ảnh tin")} />
     {caption && <span className={`tin-caption ${style || ''}`}>{caption}</span>}</>
   return <div className="tin-photo" ref={element}>
     {image?.url ? zoom ? <button className="tin-photo-link" onClick={zoom} aria-label={label}>{content}</button> : content :
-      image?.error?.httpStatus === 404 ? <span>Tin không còn khả dụng</span> :
-        image?.error ? <button className="text-button" onClick={() => retry(value => value + 1)}>Thử tải lại ảnh</button> :
-          <span>Đang tải ảnh…</span>}
+      image?.error?.httpStatus === 404 ? <span>{t("Tin không còn khả dụng")}</span> :
+        image?.error ? <button className="text-button" onClick={() => retry(value => value + 1)}>{t("Thử tải lại ảnh")}</button> :
+          <span>{t("Đang tải ảnh…")}</span>}
   </div>
 }
 
@@ -122,17 +123,17 @@ function ReplyTin({ item, enterChat, error, online, onReact }) {
     } catch (failure) { error(failure) }
     finally { setBusy(false) }
   }}>
-    <input value={value} aria-label={`Trả lời tin của ${item.name}`} placeholder="Trả lời bằng tin nhắn…" maxLength={2000}
+    <input value={value} aria-label={t`Trả lời tin của ${item.name}`} placeholder={t("Trả lời bằng tin nhắn…")} maxLength={2000}
       disabled={busy} onChange={event => { setValue(event.target.value); setShowReactions(false); nonce.current = null }} />
-    {value.trim() ? <IconButton icon={Send} label="Gửi trả lời" type="submit" disabled={!online || busy} /> :
+    {value.trim() ? <IconButton icon={Send} label={t("Gửi trả lời")} type="submit" disabled={!online || busy} /> :
       <div className="tin-quick-reactions">
         {['❤️', '😂', '👍'].map(emoji => <button key={emoji} type="button" aria-pressed={item.reaction === emoji} disabled={!online}
           onClick={() => reacting(emoji)}>{emoji}</button>)}
-        <IconButton icon={SmilePlus} label="Thêm cảm xúc" aria-expanded={showReactions} disabled={!online}
+        <IconButton icon={SmilePlus} label={t("Thêm cảm xúc")} aria-expanded={showReactions} disabled={!online}
           onClick={() => setShowReactions(!showReactions)} />
       </div>}
   </form>
-  {showReactions && !value.trim() && <div className="reaction-bar tin-reactions" aria-label="Cảm xúc về tin">
+  {showReactions && !value.trim() && <div className="reaction-bar tin-reactions" aria-label={t("Cảm xúc về tin")}>
     {reactions.map(emoji => <button key={emoji} aria-pressed={item.reaction === emoji} onClick={() => reacting(emoji)}>{emoji}</button>)}
   </div>}</div>
 }
@@ -172,7 +173,7 @@ export function Moments({ initialId, initialHistory, friends, people, account, c
   const pageTop = useRef(null)
   const view = filter === 'mine' ? 'mine' : filter === 'all' ? 'all' : 'received'
   const choices = audience === null ? friends.map(friend => friend.id) : audience.filter(id => friends.some(friend => friend.id === id))
-  const activeName = friends.find(friend => friend.id === filter)?.displayName || (filter === 'mine' ? 'Bạn' : 'Mọi người')
+  const activeName = friends.find(friend => friend.id === filter)?.displayName || (filter === 'mine' ? t('Bạn') : t('Mọi người'))
   const eligibleCards = feed.items.filter(card => filter === 'all' || filter === 'mine' || card.owner === filter)
   const inHistory = grid && view === 'mine'
   const personalBack = inHistory && initialHistory
@@ -286,10 +287,10 @@ export function Moments({ initialId, initialHistory, friends, people, account, c
       await api('/api/moments', { method: 'PUT', signal: controller.signal, body: { ...content, nonce: nonce.current.id } })
       restart()
       setFilter('all')
-      notify('Đã đăng tin.')
+      notify(t('Đã đăng tin.'))
     } catch (failure) {
-      if (!controller.signal.aborted) setFeedback(publishErrors[failure.serverCode] ||
-        (failure.httpStatus === 404 ? publishErrors['not-found'] : failure.message) || 'Chưa đăng được tin. Bạn có thể thử lại.')
+      if (!controller.signal.aborted) setFeedback(t(publishErrors[failure.serverCode] ||
+        (failure.httpStatus === 404 ? publishErrors['not-found'] : failure.message) || 'Chưa đăng được tin. Bạn có thể thử lại.'))
     } finally { setBusy(false); sendRequest.current = null }
   }
   function share(card) {
@@ -301,10 +302,10 @@ export function Moments({ initialId, initialHistory, friends, people, account, c
     const url = target.toString()
     return action(async () => {
       if (navigator.share) {
-        try { await navigator.share({ title: 'Tin trên UTEChat', url }); return }
+        try { await navigator.share({ title: t('Tin trên UTEChat'), url }); return }
         catch (failure) { if (failure.name === 'AbortError') return }
       }
-      try { await navigator.clipboard.writeText(url); notify('Đã sao chép liên kết tin.') }
+      try { await navigator.clipboard.writeText(url); notify(t('Đã sao chép liên kết tin.')) }
       catch { setLink(url) }
     })
   }
@@ -336,59 +337,59 @@ export function Moments({ initialId, initialHistory, friends, people, account, c
   function showCaption() { setCaptionChoice(null); setSheet('caption') }
   const byline = card => <div className="tin-byline">
     <Avatar name={card.name} photo={people[card.owner]?.photoUrl || (card.own ? account.photoUrl : undefined)} size={38} />
-    <strong>{card.own ? 'Bạn' : card.name}</strong><time dateTime={new Date(card.createdAt).toISOString()}>{elapsed(card.createdAt)}</time>
-    {!card.seen && <i className="tin-unseen" aria-label="Tin chưa xem" />}
+    <strong>{card.own ? t('Bạn') : card.name}</strong><time dateTime={new Date(card.createdAt).toISOString()}>{elapsed(card.createdAt)}</time>
+    {!card.seen && <i className="tin-unseen" aria-label={t("Tin chưa xem")} />}
   </div>
-  const storyTools = (card, label = 'Chia sẻ tin') => <div className="tin-story-tools">
-    <IconButton icon={Grid2X2} label="Xem tất cả tin" onClick={showGrid} />
+  const storyTools = (card, label = t('Chia sẻ tin')) => <div className="tin-story-tools">
+    <IconButton icon={Grid2X2} label={t("Xem tất cả tin")} onClick={showGrid} />
     <IconButton icon={Share} label={label} onClick={() => share(card)} />
   </div>
 
-  return <section className={`tin-page${page === 'feed' && !grid ? ' tin-is-paging' : ''}`} aria-label="Tin" ref={pageTop}>
+  return <section className={`tin-page${page === 'feed' && !grid ? ' tin-is-paging' : ''}`} aria-label={t("Tin")} ref={pageTop}>
     <header className="tin-header">
       {page === 'preview' ? <span aria-hidden="true" /> : page === 'feed' ?
         storyIndex >= 0 && !grid ? <span aria-hidden="true" /> :
           <IconButton icon={personalBack ? ArrowLeft : grid ? Camera : RotateCw}
-            label={personalBack ? 'Về hồ sơ' : grid ? 'Về máy ảnh' : 'Làm mới tin'}
-            onClick={personalBack ? openProfile : grid ? showCamera : () => refresh(value => value + 1)} /> : <IconButton icon={ArrowLeft} label="Quay lại Tin" onClick={() => {
+            label={personalBack ? t('Về hồ sơ') : grid ? t('Về máy ảnh') : t('Làm mới tin')}
+            onClick={personalBack ? openProfile : grid ? showCamera : () => refresh(value => value + 1)} /> : <IconButton icon={ArrowLeft} label={t("Quay lại Tin")} onClick={() => {
         if (page === 'full') setPage('detail')
         else showFeed()
       }} disabled={busy} />}
-      {page === 'feed' && inHistory ? <h1>Lịch sử cá nhân</h1> : page === 'feed' || page === 'detail' ? <div className="tin-filter">
+      {page === 'feed' && inHistory ? <h1>{t("Lịch sử cá nhân")}</h1> : page === 'feed' || page === 'detail' ? <div className="tin-filter">
         <button aria-expanded={chooseFilter} onClick={() => showFilter(!chooseFilter)}>{activeName}<ChevronDown size={17} /></button>
-        {chooseFilter && <div className="tin-filter-menu" aria-label="Lọc người đăng">
-          {[['all', 'Mọi người'], ['mine', 'Bạn'], ...friends.map(friend => [friend.id, friend.displayName])].map(([key, name]) =>
+        {chooseFilter && <div className="tin-filter-menu" aria-label={t("Lọc người đăng")}>
+          {[['all', t('Mọi người')], ['mine', t('Bạn')], ...friends.map(friend => [friend.id, friend.displayName])].map(([key, name]) =>
             <button key={key} aria-pressed={filter === key} onClick={() => { showGrid(); setStoryIndex(-1); setFilter(key) }}>
               {key !== 'all' && <Avatar name={name} photo={key === 'mine' ? account.photoUrl : people[key]?.photoUrl} size={28} />}{name}
             </button>)}
         </div>}
       </div> : page === 'preview' ? <div className="tin-filter">
-        <button disabled={busy} onClick={() => setSheet('audience')}>Gửi đến <ChevronDown size={17} /></button>
-      </div> : <h1>Ảnh tin</h1>}
-      {page === 'preview' ? <IconButton icon={Download} label="Lưu ảnh về máy" onClick={() => download(picture)} disabled={busy} />
-        : <button className="tin-profile" aria-label="Mở hồ sơ của bạn" onClick={openProfile}>
+        <button disabled={busy} onClick={() => setSheet('audience')}>{t("Gửi đến")}{' '}<ChevronDown size={17} /></button>
+      </div> : <h1>{t("Ảnh tin")}</h1>}
+      {page === 'preview' ? <IconButton icon={Download} label={t("Lưu ảnh về máy")} onClick={() => download(picture)} disabled={busy} />
+        : <button className="tin-profile" aria-label={t("Mở hồ sơ của bạn")} onClick={openProfile}>
           <Avatar name={account.displayName} photo={account.photoUrl} size={36} /></button>}
     </header>
-    {!online && <p className="feedback error" role="status">Mất kết nối. Bạn vẫn có thể chuẩn bị tin.</p>}
+    {!online && <p className="feedback error" role="status">{t("Mất kết nối. Bạn vẫn có thể chuẩn bị tin.")}</p>}
     {page === 'feed' && <>
       {grid ? <div className="tin-grid">
         {eligibleCards.map((card, index) => <article key={card.id}>
           <TinPhoto id={card.id} zoom={() => {
             if (card.own) showDetail(card)
             else { jumpTo.current = index + 1; setGrid(false); setStoryIndex(index) }
-          }} label={`Mở tin của ${card.name}`} />
+          }} label={t`Mở tin của ${card.name}`} />
         </article>)}
-      </div> : <div className="tin-stream" ref={stream} tabIndex={0} aria-label="Luồng Tin"
+      </div> : <div className="tin-stream" ref={stream} tabIndex={0} aria-label={t("Luồng Tin")}
         onScroll={updateStory} onKeyDown={navigateByKey}>
-        <section className="tin-stream-page tin-camera-page" aria-label="Trang máy ảnh"
+        <section className="tin-stream-page tin-camera-page" aria-label={t("Trang máy ảnh")}
           inert={storyIndex >= 0} aria-hidden={storyIndex >= 0 || undefined}>
           <TinCamera active={storyIndex < 0} clear={clear} error={error} sendPhoto={blob => {
             setPicture(blob); setPage('preview'); setFeedback('')
           }} />
           <div className="tin-stream-tools">
-            {(eligibleCards.length || feed.next) ? <span><ChevronDown size={18} aria-hidden="true" />Vuốt lên để xem Tin</span> :
-              <span role="status">{loading ? 'Đang tải tin…' : problem ? 'Chưa tải được tin' : 'Chưa có Tin'}</span>}
-            <IconButton icon={Grid2X2} label="Xem tất cả tin" onClick={showGrid} />
+            {(eligibleCards.length || feed.next) ? <span><ChevronDown size={18} aria-hidden="true" />{t("Vuốt lên để xem Tin")}</span> :
+              <span role="status">{loading ? t('Đang tải tin…') : problem ? t('Chưa tải được tin') : t('Chưa có Tin')}</span>}
+            <IconButton icon={Grid2X2} label={t("Xem tất cả tin")} onClick={showGrid} />
           </div>
         </section>
         {eligibleCards.map((card, index) => <section key={card.id} className="tin-stream-page"
@@ -402,49 +403,49 @@ export function Moments({ initialId, initialHistory, friends, people, account, c
           </article>}
         </section>)}
       </div>}
-      {loading && grid ? <p className="loader" role="status">Đang tải tin…</p> : problem ?
-        <button className="secondary" onClick={() => feed.next ? more() : refresh(value => value + 1)}>Thử tải Tin lại</button>
-        : !eligibleCards.length && !feed.next && grid ? <Empty icon={Images} title={inHistory ? 'Bạn chưa đăng tin nào' : 'Chưa có tin ở đây'} /> : null}
-      {grid && feed.next && !loading && <button className="secondary wide" onClick={() => more()}>Xem thêm tin</button>}
+      {loading && grid ? <p className="loader" role="status">{t("Đang tải tin…")}</p> : problem ?
+        <button className="secondary" onClick={() => feed.next ? more() : refresh(value => value + 1)}>{t("Thử tải Tin lại")}</button>
+        : !eligibleCards.length && !feed.next && grid ? <Empty icon={Images} title={inHistory ? t('Bạn chưa đăng tin nào') : t('Chưa có tin ở đây')} /> : null}
+      {grid && feed.next && !loading && <button className="secondary wide" onClick={() => more()}>{t("Xem thêm tin")}</button>}
     </>}
     {page === 'preview' && <div className="tin-preview">
-      <div className="tin-photo">{preview && <img src={preview} alt="Ảnh xem trước" />}
+      <div className="tin-photo">{preview && <img src={preview} alt={t("Ảnh xem trước")} />}
         <input className={`tin-caption tin-caption-input ${caption ? captionStyle : 'tin-caption-placeholder'}`}
-          aria-label="Thêm chú thích" placeholder="Thêm chú thích" maxLength={150} value={caption} disabled={busy}
+          aria-label={t("Thêm chú thích")} placeholder={t("Thêm chú thích")} maxLength={150} value={caption} disabled={busy}
           onChange={event => { setCaption(event.target.value); setCaptionStyle(captionStyle || 'accent') }}
           onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur() }} /></div>
       <div className="tin-capture-controls">
-        <IconButton icon={X} label="Bỏ ảnh" onClick={restart} disabled={busy} />
-        <IconButton className="tin-publish" icon={Send} label={busy ? 'Đang đăng…' : feedback ? 'Đăng lại' : 'Đăng'}
+        <IconButton icon={X} label={t("Bỏ ảnh")} onClick={restart} disabled={busy} />
+        <IconButton className="tin-publish" icon={Send} label={busy ? t('Đang đăng…') : feedback ? t('Đăng lại') : t('Đăng')}
           disabled={busy || !online || choices.length < 1 || choices.length > 100} onClick={publish} />
-        <IconButton icon={Type} label="Chọn chú thích" disabled={busy} onClick={showCaption} />
+        <IconButton icon={Type} label={t("Chọn chú thích")} disabled={busy} onClick={showCaption} />
       </div>
-      <div className="tin-audience" aria-label="Người xem tin">
+      <div className="tin-audience" aria-label={t("Người xem tin")}>
         <button disabled={busy} aria-pressed={audience === null} onClick={() => setAudience(null)}>
-          <span><UsersRound size={22} /></span><small>Tất cả</small></button>
+          <span><UsersRound size={22} /></span><small>{t("Tất cả")}</small></button>
         {friends.map(friend => <button key={friend.id} disabled={busy} aria-pressed={audience !== null && choices.includes(friend.id)}
           onClick={() => setAudience(audience === null ? [friend.id] : choices.includes(friend.id)
             ? choices.filter(id => id !== friend.id) : [...choices, friend.id])}>
           <span><Avatar name={friend.displayName} photo={friend.photoUrl} size={38} /></span><small>{friend.displayName}</small>
         </button>)}
       </div>
-      {!choices.length && <p className="muted">Chọn ít nhất một bạn để đăng tin.</p>}
-      {choices.length > 100 && <p className="muted">Chọn tối đa 100 bạn cho một tin.</p>}
+      {!choices.length && <p className="muted">{t("Chọn ít nhất một bạn để đăng tin.")}</p>}
+      {choices.length > 100 && <p className="muted">{t("Chọn tối đa 100 bạn cho một tin.")}</p>}
       {feedback && <p className="feedback error" role="alert">{feedback}</p>}
     </div>}
     {page === 'detail' && (item ? <article className="tin-detail">
       <TinPhoto id={item.id} eager zoom={() => setPage('full')} opened={() => markSeen(item)} caption={item.caption} style={item.captionStyle} />
       {byline(item)}
       {!item.own && <ReplyTin key={item.id} {...{ item, enterChat, error, online }} onReact={reactToTin} />}
-      {item.own && <details className="tin-viewers"><summary>Người xem · {item.recipients.filter(peer => peer.seen).length}/{item.recipients.length}</summary>
-        {item.recipients.map(peer => <p key={peer.id}>{people[peer.id]?.displayName || 'Bạn bè'} · {peer.seen ? 'Đã xem' : 'Chưa xem'} {peer.reaction || ''}</p>)}</details>}
-      {storyTools(item, 'Chia sẻ')}
-    </article> : loading ? <p className="loader">Đang mở tin…</p> : <Empty icon={Images} title="Không mở được tin"
-      description={problem?.httpStatus === 404 ? 'Tin đã bị xóa hoặc bạn không còn quyền xem.' : undefined}
-      action={problem?.httpStatus !== 404 && <button className="secondary" onClick={() => refresh(value => value + 1)}>Thử lại</button>} />)}
+      {item.own && <details className="tin-viewers"><summary>{t("Người xem ·")}{' '}{item.recipients.filter(peer => peer.seen).length}/{item.recipients.length}</summary>
+        {item.recipients.map(peer => <p key={peer.id}>{people[peer.id]?.displayName || t('Bạn bè')} · {peer.seen ? t('Đã xem') : t('Chưa xem')} {peer.reaction || ''}</p>)}</details>}
+      {storyTools(item, t('Chia sẻ'))}
+    </article> : loading ? <p className="loader">{t("Đang mở tin…")}</p> : <Empty icon={Images} title={t("Không mở được tin")}
+      description={problem?.httpStatus === 404 ? t('Tin đã bị xóa hoặc bạn không còn quyền xem.') : undefined}
+      action={problem?.httpStatus !== 404 && <button className="secondary" onClick={() => refresh(value => value + 1)}>{t("Thử lại")}</button>} />)}
     {page === 'full' && <div className="tin-full"><TinPhoto id={id} eager /></div>}
-    {sheet && <Modal title={{ caption: 'Chú thích', audience: 'Ai có thể xem tin?', share: 'Chia sẻ tin', report: 'Báo cáo tin',
-      block: 'Chặn người dùng', remove: 'Xóa tin' }[sheet]} onClose={() => setSheet('')} className="tin-sheet">
+    {sheet && <Modal title={{ caption: t('Chú thích'), audience: t('Ai có thể xem tin?'), share: t('Chia sẻ tin'), report: t('Báo cáo tin'),
+      block: t('Chặn người dùng'), remove: t('Xóa tin') }[sheet]} onClose={() => setSheet('')} className="tin-sheet">
       {sheet === 'caption' && <>
         <div className="tin-caption-options">{captions.map((option, index) => {
           const Symbol = captionIcons[index]
@@ -452,16 +453,16 @@ export function Moments({ initialId, initialHistory, friends, people, account, c
             const [style, , value, hint] = option
             setCaptionStyle(style)
             if (hint) { setCaption(value || (captionStyle === style ? caption : '')); setCaptionChoice(option) }
-            else { setCaption(style === 'time' ? new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' }).format() : value); setSheet('') }
-          }}>{Symbol && <Symbol size={17} aria-hidden="true" />}{option[1]}</button>
+            else { setCaption(style === 'time' ? new Intl.DateTimeFormat(getLocale(), { timeStyle: 'short' }).format() : t(value)); setSheet('') }
+          }}>{Symbol && <Symbol size={17} aria-hidden="true" />}{t(option[1])}</button>
         })}</div>
-        {captionChoice && <label className="tin-caption-field">{captionChoice[3]}<textarea autoFocus maxLength={150} rows={2}
+        {captionChoice && <label className="tin-caption-field">{t(captionChoice[3])}<textarea autoFocus maxLength={150} rows={2}
           value={caption} onChange={event => setCaption(event.target.value)} /></label>}
-        <div className="button-row"><button className="secondary" onClick={() => { setCaption(''); setCaptionStyle(''); setSheet('') }}>Xóa chú thích</button>
+        <div className="button-row"><button className="secondary" onClick={() => { setCaption(''); setCaptionStyle(''); setSheet('') }}>{t("Xóa chú thích")}</button>
           <button className="primary" onClick={() => setSheet('')}>Xong</button></div>
       </>}
       {sheet === 'audience' && <div className="stack">
-        <label className="tin-check"><input type="checkbox" checked={audience === null} onChange={event => setAudience(event.target.checked ? null : [])} />Tất cả bạn bè</label>
+        <label className="tin-check"><input type="checkbox" checked={audience === null} onChange={event => setAudience(event.target.checked ? null : [])} />{t("Tất cả bạn bè")}</label>
         <div className="picker">{friends.map(friend => <label key={friend.id}>
           <Avatar name={friend.displayName} photo={friend.photoUrl} size={34} />{friend.displayName}
           <input type="checkbox" checked={choices.includes(friend.id)} onChange={event => {
@@ -473,26 +474,26 @@ export function Moments({ initialId, initialHistory, friends, people, account, c
       {sheet === 'share' && item && <>
         <div className="tin-share-photo"><TinPhoto id={item.id} eager caption={item.caption} style={item.captionStyle} /></div>
         <div className="tin-share-actions">
-          <button onClick={() => action(async () => download(await photo(item.id)))}><Download size={21} />Lưu</button>
-          <button onClick={shareLink}><Share size={21} />Chia sẻ</button>
-          {!item.own && <><button onClick={() => setSheet('report')}><Flag size={21} />Báo cáo</button>
-            <button onClick={() => setSheet('block')}><Shield size={21} />Chặn</button></>}
-          <button className="danger" onClick={() => setSheet('remove')}><Trash2 size={21} />Xóa</button>
+          <button onClick={() => action(async () => download(await photo(item.id)))}><Download size={21} />{t("Lưu")}</button>
+          <button onClick={shareLink}><Share size={21} />{t("Chia sẻ")}</button>
+          {!item.own && <><button onClick={() => setSheet('report')}><Flag size={21} />{t("Báo cáo")}</button>
+            <button onClick={() => setSheet('block')}><Shield size={21} />{t("Chặn")}</button></>}
+          <button className="danger" onClick={() => setSheet('remove')}><Trash2 size={21} />{t("Xóa")}</button>
         </div>
-        {link && <input aria-label="Liên kết tin" value={link} readOnly onFocus={event => event.target.select()} />}
+        {link && <input aria-label={t("Liên kết tin")} value={link} readOnly onFocus={event => event.target.select()} />}
       </>}
-      {sheet === 'report' && <div className="stack"><label>Lý do<select value={reason} onChange={event => setReason(event.target.value)}>
-        {reasons.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <button className="primary" onClick={() => action(async () => { await respond(id, 'report', reason); setSheet(''); notify('Đã gửi báo cáo.') })}>Gửi báo cáo</button></div>}
-      {sheet === 'block' && <div className="stack"><p>Chặn {item?.name} và ẩn tin của người này?</p><button className="danger" onClick={() => action(async () => {
-        await blockUser(item.owner, true); setSheet(''); showFeed(); refresh(value => value + 1); notify('Đã chặn người dùng.')
-      })}>Chặn người dùng</button></div>}
-      {sheet === 'remove' && <div className="stack"><p>{item.own ? 'Ảnh sẽ biến mất khỏi Tin của bạn và của người nhận.'
-        : 'Tin sẽ được ẩn khỏi bảng Tin của riêng bạn.'}</p><button className="danger" onClick={() => action(async () => {
+      {sheet === 'report' && <div className="stack"><label>{t("Lý do")}<select value={reason} onChange={event => setReason(event.target.value)}>
+        {reasons.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
+        <button className="primary" onClick={() => action(async () => { await respond(id, 'report', reason); setSheet(''); notify(t('Đã gửi báo cáo.')) })}>{t("Gửi báo cáo")}</button></div>}
+      {sheet === 'block' && <div className="stack"><p>{t("Chặn")}{' '}{item?.name}{' '}{t("và ẩn tin của người này?")}</p><button className="danger" onClick={() => action(async () => {
+        await blockUser(item.owner, true); setSheet(''); showFeed(); refresh(value => value + 1); notify(t('Đã chặn người dùng.'))
+      })}>{t("Chặn người dùng")}</button></div>}
+      {sheet === 'remove' && <div className="stack"><p>{item.own ? t('Ảnh sẽ biến mất khỏi Tin của bạn và của người nhận.')
+        : t('Tin sẽ được ẩn khỏi bảng Tin của riêng bạn.')}</p><button className="danger" onClick={() => action(async () => {
         if (item.own) await api(route(id), { method: 'DELETE' })
         else await respond(id, 'hide')
-        setSheet(''); showFeed(); refresh(value => value + 1); notify(item.own ? 'Đã xóa tin.' : 'Đã ẩn tin.')
-      })}>Xóa tin</button></div>}
+        setSheet(''); showFeed(); refresh(value => value + 1); notify(item.own ? t('Đã xóa tin.') : t('Đã ẩn tin.'))
+      })}>{t("Xóa tin")}</button></div>}
     </Modal>}
   </section>
 }

@@ -97,7 +97,8 @@ public class ProfileFragment extends Fragment {
         changePassword.setVisibility(AuthRepositoryProvider.isMock(requireContext()) ? View.GONE : View.VISIBLE);
         changePassword.setOnClickListener(button -> startActivity(new Intent(requireContext(), PhoneAccountActivity.class)
                 .putExtra(PhoneAccountActivity.EXTRA_MODE, PhoneAccountActivity.CHANGE)));
-        view.findViewById(R.id.btn_app_language).setOnClickListener(button -> showLanguageOptions());
+        view.findViewById(R.id.btn_app_language).setOnClickListener(button ->
+                com.example.utechat.core.common.AppLanguage.showPicker(requireContext()));
         View fullscreen = view.findViewById(R.id.btn_call_full_screen);
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             fullscreen.setVisibility(View.VISIBLE);
@@ -127,18 +128,6 @@ public class ProfileFragment extends Fragment {
         });
         ivAvatar.setOnClickListener(v -> btnEditProfile.performClick());
         tvName.setOnClickListener(v -> btnEditProfile.performClick());
-    }
-
-    private void showLanguageOptions() {
-        String[] tags = {"vi", "en"};
-        CharSequence[] choices = {getText(R.string.app_language_vietnamese), getText(R.string.app_language_english)};
-        int checked = "en".equals(com.example.utechat.core.common.AppLanguage.tag(requireContext())) ? 1 : 0;
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.app_language).setSingleChoiceItems(choices, checked, (dialog, index) -> {
-                    dialog.dismiss();
-                    androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
-                            androidx.core.os.LocaleListCompat.forLanguageTags(tags[index]));
-                }).setNegativeButton(R.string.friends_cancel_button, null).show();
     }
 
     private void showMyQr() {

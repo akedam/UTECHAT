@@ -13,14 +13,19 @@ import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.example.utechat.BuildConfig;
 import com.example.utechat.R;
 import com.example.utechat.core.common.AppLanguage;
 import com.example.utechat.domain.model.CallSession;
 import com.example.utechat.domain.repository.CallRepository;
 import com.example.utechat.data.notifications.PushTokenRepository;
 import com.example.utechat.feature.calls.ui.CallActivity;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.util.concurrent.atomic.AtomicReference;
 import java.lang.ref.WeakReference;
@@ -62,6 +67,7 @@ public final class UteChatApplication extends Application
 
     @Override public void onCreate() {
         super.onCreate();
+        if (BuildConfig.OTP_DEMO) connectOtpDemo();
         presenceManager = new DevicePresenceManager(this);
         createNotificationChannel();
         registerActivityLifecycleCallbacks(this);
@@ -73,6 +79,24 @@ public final class UteChatApplication extends Application
         } catch (RuntimeException ignored) {
             auth = null;
         }
+    }
+
+    private void connectOtpDemo() {
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            FirebaseApp.initializeApp(this, new FirebaseOptions.Builder()
+                    .setProjectId("demo-utechat")
+                    .setApplicationId("1:100:android:0000000000000000")
+                    .setApiKey("utechat-emulator-only")
+                    .setDatabaseUrl("https://demo-utechat-default-rtdb.firebaseio.com")
+                    .build());
+        }
+        FirebaseApp app = FirebaseApp.getInstance();
+        if (!"demo-utechat".equals(app.getOptions().getProjectId())) {
+            throw new IllegalStateException("OTP demo requires the local Firebase configuration");
+        }
+        FirebaseAuth.getInstance(app).useEmulator(BuildConfig.OTP_DEMO_HOST, 9099);
+        FirebaseFirestore.getInstance(app).useEmulator(BuildConfig.OTP_DEMO_HOST, 8080);
+        FirebaseDatabase.getInstance(app).useEmulator(BuildConfig.OTP_DEMO_HOST, 9000);
     }
 
     public DevicePresenceManager getPresenceManager() { return presenceManager; }
@@ -89,7 +113,7 @@ public final class UteChatApplication extends Application
             return;
         }
         presenceManager.start(user.getUid());
-        PushTokenRepository.refreshCurrentToken(this);
+        if (!BuildConfig.OTP_DEMO) PushTokenRepository.refreshCurrentToken(this);
         com.example.utechat.data.backend.BackendEvents.flush(this);
         if (callRepository != null) callRepository.listenIncoming(user.getUid(), this::onIncomingCall);
     }

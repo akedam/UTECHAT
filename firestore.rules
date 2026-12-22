@@ -90,6 +90,30 @@ service cloud.firestore {
       }
     }
 
+    match /pushOutbox/{jobId} {
+      function idSegment(id) { return id is string && id.matches('^[A-Za-z0-9_-]{1,128}$'); }
+      function newMessage(data) {
+        let path = /databases/$(database)/documents/conversations/$(data.conversationId)/messages/$(data.targetId);
+        return jobId == 'message:' + data.conversationId + ':' + data.targetId
+          && !exists(path) && getAfter(path).data.senderId == request.auth.uid
+          && getAfter(path).data.type in ['text','image','voice','poll'];
+      }
+      function newCall(data) {
+        let path = /databases/$(database)/documents/calls/$(data.targetId);
+        let call = getAfter(path).data;
+        return jobId == 'call:' + data.targetId && !exists(path)
+          && call.callerUid == request.auth.uid && call.conversationId == data.conversationId
+          && call.status == 'ringing';
+      }
+      function validJob(data) {
+        return data.keys().hasOnly(['kind','conversationId','targetId','senderUid','queuedAt','nextAttemptAt'])
+          && data.senderUid == request.auth.uid && idSegment(data.conversationId) && idSegment(data.targetId)
+          && data.queuedAt == request.time && data.nextAttemptAt == request.time
+          && ((data.kind == 'message' && newMessage(data)) || (data.kind == 'call' && newCall(data)));
+      }
+      allow create: if signedIn() && validJob(request.resource.data);
+    }
+
     match /userReports/{reporter}/targets/{target} {
       function sourceConversation() {
         return get(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId));

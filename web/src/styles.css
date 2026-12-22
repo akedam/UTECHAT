@@ -14,7 +14,7 @@
   --blue-light: #eaf3ff;
   --red: #b32138;
   --surface: #fff;
-  --chat-canvas: #e3e8ed;
+  --chat-canvas: #e3e8ec;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
@@ -117,6 +117,23 @@ time, .muted { color: var(--subtle); }
 .auth-switch { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; padding-top: 17px; color: var(--subtle); font-size: .88rem; }
 .auth-switch .text-button { padding-inline: 7px; }
 .reset-link { justify-self: end; min-height: 34px; margin-top: -11px; padding-inline: 8px; }
+.phone-form .phone-verification {
+  display: grid;
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid #d8e7fd;
+  border-radius: 14px;
+  background: #f3f8ff;
+}
+.phone-verification-heading, .phone-verification-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.phone-verification-heading { color: #20579e; font-size: .91rem; }
+.phone-verification > p, .phone-password-hint { color: var(--subtle); font-size: .83rem; line-height: 1.45; }
+.phone-verification > p.feedback.success { color: #12522e; }
+.phone-verification > div:empty { display: none; }
+.phone-form .otp-input { font-variant-numeric: tabular-nums; letter-spacing: .28em; font-weight: 700; }
+.phone-password-field { display: grid; gap: 7px; }
+.phone-password-field .icon-button { width: 42px; height: 42px; }
+.phone-password-hint { margin-top: -5px; }
 .feedback { font-size: .88rem; line-height: 1.45; padding: 11px 13px; border-radius: 10px; }
 .feedback.success { background: #e7f7ed; color: #12522e; }
 .feedback.error { background: #fff0f2; color: #9f2638; }
@@ -207,6 +224,9 @@ time, .muted { color: var(--subtle); }
 .profile-hero h3 { font-size: 1.18rem; }
 .profile-hero p, .settings-hero small { color: var(--subtle); font-size: .85rem; }
 .profile-hero .secondary { margin-top: 7px; }
+.language-picker { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; }
+.language-picker select { min-width: 112px; }
+.auth-card .language-picker { justify-content: flex-end; padding: 0 0 12px; }
 .settings-row { display: grid; grid-template-columns: 21px 1fr auto; gap: 11px; align-items: center; width: 100%; padding: 13px 5px; border-top: 1px solid var(--line);
   text-align: left; font-size: .85rem; font-weight: 500; }
 .settings-row:hover { background: #f5f9ff; }
@@ -223,9 +243,9 @@ time, .muted { color: var(--subtle); }
 
 .chat { height: 100%; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0,1fr) auto;
   --chat-bg: #edf2f8; --chat-accent: #1756cf; --chat-meta: #4d5f76; --chat-gutter: clamp(12px, 3vw, 36px); }
-.chat.sky { --chat-bg: #e6f5fe; }
-.chat.sand { --chat-bg: #f2ede4; }
-.chat.paper { --chat-bg: #f9fbfe; }
+.chat.sky { --chat-bg: #e8f5ff; }
+.chat.sand { --chat-bg: #fff5e6; }
+.chat.paper { --chat-bg: #fff; }
 .chat-head { grid-row: 1; display: flex; align-items: center; gap: 11px; background: #fff; padding: 12px var(--chat-gutter); min-height: 70px; border-bottom: 1px solid var(--line); }
 .chat-back { display: none; }
 .chat-title { flex: 1; min-width: 0; }
@@ -241,7 +261,9 @@ time, .muted { color: var(--subtle); }
 .message-results { position: absolute; z-index: 1; top: 100%; left: 0; right: 0; background: #fff; box-shadow: 0 10px 25px #1f48751b; max-height: 35vh; overflow: auto; }
 .message-results p, .message-results button { padding: 12px 17px; }
 .message-results button { width: 100%; display: flex; text-align: left; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); }
+.message-results button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-results time { flex: none; }
+.message-results .search-load-older { position: sticky; bottom: 0; justify-content: center; color: var(--blue-dark); background: #edf5ff; font-weight: 700; }
 .pinned { grid-row: 3; padding-block: 2px; background: #eef6ff; }
 .pinned > button:not(.icon-button) { text-align: left; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .83rem; font-weight: 650; }
 .chat-content { grid-row: 4; position: relative; min-height: 0; background: var(--chat-bg); }
@@ -389,10 +411,10 @@ audio { width: min(250px, 56vw); max-width: 100%; height: 34px; display: block; 
 .wallpaper-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .wallpaper-picker button { display: grid; text-align: center; gap: 8px; padding: 8px 8px 11px; border: 2px solid var(--line); border-radius: 12px; font-weight: 650; }
 .wallpaper-picker button[aria-pressed="true"] { border-color: var(--blue); color: var(--blue-dark); }
-.wallpaper-swatch { display: grid; gap: 7px; padding: 13px 9px; border-radius: 7px; background: #e3e8ed; }
-.wallpaper-swatch.sky { background: #e6f5fe; }
-.wallpaper-swatch.sand { background: #f2ede4; }
-.wallpaper-swatch.paper { background: #f9fbfe; }
+.wallpaper-swatch { display: grid; gap: 7px; padding: 13px 9px; border-radius: 7px; background: #edf2f8; }
+.wallpaper-swatch.sky { background: #e8f5ff; }
+.wallpaper-swatch.sand { background: #fff5e6; }
+.wallpaper-swatch.paper { background: #fff; }
 .wallpaper-swatch i { height: 15px; width: 54%; background: #fff; border: 1px solid #ced9e8; border-radius: 5px; }
 .wallpaper-swatch i:last-child { justify-self: end; background: #d7eeff; border-color: #b9d6ef; }
 .button-row, .inline-form { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
@@ -625,7 +647,7 @@ audio { width: min(250px, 56vw); max-width: 100%; height: 34px; display: block; 
   .mobile-nav { display: block; background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   .mobile-nav .navigation { flex-direction: row; width: 100%; padding: 3px max(8px,env(safe-area-inset-right)) 3px max(8px,env(safe-area-inset-left)); gap: 0; }
   .mobile-nav .navigation button { flex: 1; min-height: 51px; color: #4c607b; font-size: .66rem; }
-  .mobile-nav .navigation button[aria-current="page"] { color: #0878e3; background: transparent; }
+  .mobile-nav .navigation button[aria-current="page"] { color: #0878e3; background: #e8f0fe; }
   @media (hover: hover) { .mobile-nav .navigation button:hover { background: #ecf5ff; } }
   .sidebar-scroll { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   .conversation-list { padding: 0 0 10px; }

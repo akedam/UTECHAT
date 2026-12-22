@@ -1,4 +1,5 @@
 "use strict";
+const { queueMessagePush } = require("./push-outbox");
 
 const MAX_PHOTO_BYTES = 512 * 1024;
 const PAGE_SIZE = 16;
@@ -192,6 +193,7 @@ function createMoments({ db, storage, now, dailyUploadBytes, hash, segment, vali
       });
       tx.update(conversation, { lastMessage: body, lastMessageType: "text", lastMessageAt: time,
         lastMessageId: messageId, lastMessageSenderId: uid, updatedAt: time });
+      queueMessagePush(db, tx, conversationId, messageId, uid, now());
     });
     return { conversationId, messageId };
   }

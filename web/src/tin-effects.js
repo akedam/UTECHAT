@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import catalog from '../../shared/tin-filters/catalog.json'
 
 export const filters = catalog
@@ -11,7 +12,7 @@ export function artwork(filter) {
   if (!images.has(filter.id)) images.set(filter.id, new Promise((resolve, reject) => {
     const image = new Image()
     image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('Chưa tải được bộ lọc. Hãy thử lại.'))
+    image.onerror = () => reject(new Error(t('Chưa tải được bộ lọc. Hãy thử lại.')))
     image.src = assetUrl(filter)
   }).catch(error => { images.delete(filter.id); throw error }))
   return images.get(filter.id)

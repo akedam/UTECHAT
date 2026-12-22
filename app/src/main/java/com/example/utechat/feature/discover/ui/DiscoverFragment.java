@@ -31,6 +31,7 @@ public class DiscoverFragment extends Fragment {
     private TextView error,count;
     private View empty,createButton;
     private String preselectedFriend;
+    private String groupToManage;
     private final List<AlertDialog> dialogs=new ArrayList<>();
 
     @Nullable @Override public View onCreateView(@NonNull LayoutInflater inflater,@Nullable ViewGroup parent,@Nullable Bundle state){
@@ -66,6 +67,21 @@ public class DiscoverFragment extends Fragment {
     public void prepareGroupWith(@Nullable String friendUid) {
         preselectedFriend = friendUid;
         if (friendUid != null && name != null) name.requestFocus();
+    }
+
+    public void openGroupMembers(String groupId) {
+        groupToManage = groupId;
+        showRequestedMembers(vm.groups().getValue());
+    }
+
+    private void showRequestedMembers(@Nullable List<Conversation> groups) {
+        if (groupToManage == null || groups == null) return;
+        for (Conversation group : groups) {
+            if (!groupToManage.equals(group.getId()) || group.isDeleting()) continue;
+            groupToManage = null;
+            showMembers(group);
+            return;
+        }
     }
 
     private void chooseMembersAndCreate(){
@@ -144,6 +160,7 @@ public class DiscoverFragment extends Fragment {
             }
             rows.addView(card);
         }
+        if (!isHidden()) showRequestedMembers(groups);
     }
     private void openChat(Conversation group){
         startActivity(new Intent(requireContext(),ChatActivity.class).putExtra(Constants.EXTRA_CONVERSATION_ID,group.getId())

@@ -108,7 +108,39 @@ test('server-published attachments are readable and quotable only in their conve
   const reply = { senderId: 'bob', senderName: 'Bob', type: 'text', content: 'Thanks!',
     sentAt: 81, createdAt: 81, readBy: ['bob'], reply: quote };
   await assertFails(setDoc(doc(bob, root, 'messages', 'altered'), { ...reply, reply: { ...quote, text: 'other.pdf' } }));
-  await assertSucceeds(setDoc(doc(bob, root, 'messages', 'reply'), reply));
+  const enqueue = () => ({ kind: 'message', conversationId: id, targetId: 'reply', senderUid: 'bob',
+    queuedAt: serverTimestamp(), nextAttemptAt: serverTimestamp() });
+  const push = client => doc(client, 'pushOutbox', `message:${id}:reply`);
+  await assertFails(setDoc(push(bob), enqueue()));
+  const forged = writeBatch(bob);
+  forged.set(doc(bob, root, 'messages', 'reply'), reply);
+  forged.set(push(bob), { ...enqueue(), senderUid: 'alice' });
+  await assertFails(forged.commit());
+  const batch = writeBatch(bob);
+  batch.set(doc(bob, root, 'messages', 'reply'), reply);
+  batch.set(push(bob), enqueue());
+  await assertSucceeds(batch.commit());
+  await assertFails(getDoc(push(bob)));
+  await assertFails(updateDoc(push(bob), { nextAttemptAt: serverTimestamp() }));
+  await assertFails(deleteDoc(push(bob)));
+});
+
+test('call push jobs are bound to a new call written by its actual caller', async () => {
+  const db = verifiedContext('alice').firestore();
+  const time = Date.now();
+  const id = 'call-queued-atomically';
+  const job = { kind: 'call', conversationId, targetId: id, senderUid: 'alice',
+    queuedAt: serverTimestamp(), nextAttemptAt: serverTimestamp() };
+  const jobRef = doc(db, 'pushOutbox', `call:${id}`);
+  await assertFails(setDoc(jobRef, job));
+  const call = { conversationId, callerUid: 'alice', calleeUid: 'bob', participants: ['alice', 'bob'],
+    channelName: id, mediaType: 'video', status: 'ringing', createdAt: time, updatedAt: time, expiresAt: time + 45_000 };
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'calls', id), call);
+  batch.set(jobRef, job);
+  await assertSucceeds(batch.commit());
+  await assertFails(getDoc(jobRef));
+  await assertFails(deleteDoc(jobRef));
 });
 
 test('an unverified account cannot access profiles, chat, presence or media', async () => {

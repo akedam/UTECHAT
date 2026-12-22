@@ -37,6 +37,7 @@ import com.example.utechat.feature.discover.ui.DiscoverFragment;
 public class MainActivity extends AppCompatActivity {
     public static final String EXTRA_OPEN_COMMUNITY = "open_community";
     public static final String EXTRA_GROUP_WITH = "group_with_friend";
+    public static final String EXTRA_MANAGE_GROUP = "manage_group";
 
     private final ActivityResultLauncher<String> notificationPermission = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
@@ -104,10 +105,13 @@ public class MainActivity extends AppCompatActivity {
     private void openCommunityIfRequested(Intent intent) {
         if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_COMMUNITY, false)) {
             String friendUid = intent.getStringExtra(EXTRA_GROUP_WITH);
+            String groupId = intent.getStringExtra(EXTRA_MANAGE_GROUP);
             intent.removeExtra(EXTRA_OPEN_COMMUNITY);
             intent.removeExtra(EXTRA_GROUP_WITH);
+            intent.removeExtra(EXTRA_MANAGE_GROUP);
             showTab(R.id.nav_discover);
             discoverFragment.prepareGroupWith(friendUid);
+            if (groupId != null) discoverFragment.openGroupMembers(groupId);
         }
     }
 

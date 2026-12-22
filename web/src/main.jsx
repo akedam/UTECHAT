@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { getLanguage, t, watchLanguage } from './i18n'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { onIdTokenChanged, signOut } from 'firebase/auth'
 import {
@@ -6,12 +7,12 @@ import {
   MessageCircle, MessageSquare, Pin, Plus, QrCode, Search, Settings, Star, UsersRound, UserRound, X
 } from 'lucide-react'
 import { auth, backend } from './firebase'
-import { useCall, useIncomingTone } from './calls'
+import { callHistoryTitle, useCall, useIncomingTone } from './calls'
 import {
   answerFriend, downloadMedia, ensureProfile, historyPreview, openDirect, reactions, saveProfile, startPresence, uploadAvatar,
   unread, watchBlocked, watchConversations, watchFriendships, watchHidden, watchPresence, watchProfile, watchPublicProfile
 } from './chat-data'
-import { configureNotifications, disableNotifications, installWorker, notificationsEnabled, saveNotificationPreferences } from './notifications'
+import { configureNotifications, disableNotifications, installWorker, notificationsEnabled, saveNotificationPreferences, syncWorkerLanguage } from './notifications'
 import { AuthScreen } from './auth-screen'
 import { PhoneAccountForm, phoneAuthAvailable } from './phone-account'
 import { Moments, momentFromUrl } from './moments'
@@ -33,6 +34,7 @@ const onIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.pl
 installWorker()
 
 function App() {
+  const language = useSyncExternalStore(watchLanguage, getLanguage)
   const [identity, setIdentity] = useState(undefined)
   const [phoneEnabled, setPhoneEnabled] = useState(null)
   const refresh = useCallback(async () => {
@@ -45,33 +47,38 @@ function App() {
   }, [])
   useEffect(() => onIdTokenChanged(auth, refresh), [refresh])
   useEffect(() => {
+    document.documentElement.lang = language
+    syncWorkerLanguage(language)
+  }, [language])
+  useEffect(() => {
     const abort = new AbortController()
     phoneAuthAvailable(abort.signal).then(setPhoneEnabled).catch(error => {
       if (error.name !== 'AbortError') setPhoneEnabled(false)
     })
     return () => abort.abort()
   }, [])
-  if (identity === undefined) return <div className="splash" role="status"><Brand /><span className="spinner" /><span className="sr-only">Đang mở UTEChat</span></div>
+  if (identity === undefined) return <div className="splash" role="status"><Brand /><span className="spinner" /><span className="sr-only">{t("Đang mở UTEChat")}</span></div>
   return identity ? <Workspace key={identity.uid} user={identity} /> : <AuthScreen phoneEnabled={phoneEnabled} />
 }
 
 function ChatList({ sorted, selected, choose, titleOf, uid, hidden, drafts, preferences, openSearch }) {
-  if (!sorted.length) return <Empty icon={MessageCircle} title="Chưa có cuộc trò chuyện"
-    description="Tìm bạn bè để gửi tin nhắn đầu tiên."
-    action={<button className="secondary" onClick={openSearch}><Search size={17} /> Tìm bạn bè</button>} />
+  if (!sorted.length) return <Empty icon={MessageCircle} title={t("Chưa có cuộc trò chuyện")}
+    description={t("Tìm bạn bè để gửi tin nhắn đầu tiên.")}
+    action={<button className="secondary" onClick={openSearch}><Search size={17} />{' '}{t("Tìm bạn bè")}</button>} />
   return <div className="conversation-list">{sorted.map(row => {
     const { name, photo } = titleOf(row)
     const isNew = unread(row, uid, hidden)
     const draft = drafts[row.id]?.trim()
-    const preview = hidden.has(`${row.id}:${row.lastMessageId}`) ? 'Tin nhắn đã xóa ở phía bạn' : historyPreview(row)
+    const call = row.lastMessageId?.startsWith('call_') && callHistoryTitle(row.lastMessage)
+    const preview = hidden.has(`${row.id}:${row.lastMessageId}`) ? t('Tin nhắn đã xóa ở phía bạn') : call?.title || historyPreview(row)
     return <button className={`conversation-row ${selected === row.id ? 'selected' : ''} ${isNew ? 'unread' : ''}`}
       data-unread={isNew} key={row.id} onClick={() => choose(row.id)} aria-current={selected === row.id ? 'true' : undefined}>
       <Avatar name={name} photo={photo} size={48} group={row.type === 'group'} />
-      <span className="row-text"><strong>{name}</strong><small>{draft ? <><b>Bản nháp</b> <span>{draft}</span></> : preview}</small></span>
+      <span className="row-text"><strong>{name}</strong><small>{draft ? <><b>{t("Bản nháp")}</b> <span>{draft}</span></> : preview}</small></span>
       <span className="row-meta"><time>{row.lastMessage ? listTime(row.lastMessageAt) : ''}</time>
         <span>{preferences[row.id]?.pinned ? <Pin size={13} /> : preferences[row.id]?.favorite && <Star size={13} />}
           {preferences[row.id]?.muted && <BellOff size={13} />}
-          {isNew && <i className="unread-dot" aria-label="Chưa đọc" />}</span></span>
+          {isNew && <i className="unread-dot" aria-label={t("Chưa đọc")} />}</span></span>
     </button>
   })}</div>
 }
@@ -92,7 +99,7 @@ function Toast({ toast, clear }) {
   return <div className={`toast ${toast.type}`} ref={element} {...('showPopover' in HTMLElement.prototype ? { popover: 'manual' } : {})}
     role={toast.type === 'error' ? 'alert' : 'status'}>
     {toast.type === 'error' ? <CircleAlert size={19} /> : <Check size={19} />} <span>{toast.message}</span>
-    <IconButton icon={X} label="Đóng thông báo" onClick={clear} />
+    <IconButton icon={X} label={t("Đóng thông báo")} onClick={clear} />
   </div>
 }
 
@@ -221,10 +228,10 @@ function Workspace({ user }) {
   }, [peerIds])
 
   const titleOf = row => {
-    if (row.type === 'group') return { name: preferences[row.id]?.nickname || row.groupName || 'Nhóm UTEChat', photo: row.groupPhotoUrl }
+    if (row.type === 'group') return { name: preferences[row.id]?.nickname || row.groupName || t('Nhóm UTEChat'), photo: row.groupPhotoUrl }
     const peer = row.participantIds?.find(uid => uid !== user.uid)
     const data = people[peer] || row.participantSummaries?.[peer]
-    return { name: preferences[row.id]?.nickname || data?.displayName || 'Người dùng UTEChat', photo: data?.photoUrl, peer }
+    return { name: preferences[row.id]?.nickname || data?.displayName || t('Người dùng UTEChat'), photo: data?.photoUrl, peer }
   }
   const rank = row => preferences[row.id]?.pinned ? 0 : preferences[row.id]?.favorite ? 1 : 2
   const sorted = [...conversations].sort((first, second) =>
@@ -245,7 +252,7 @@ function Workspace({ user }) {
       unread(row, user.uid, hidden) && !preferences[row.id]?.muted && row.lastMessageAt > Date.now() - 10_000)
     if (fresh) {
       setMessageCue(fresh.id + ':' + fresh.lastMessageId)
-      if (fresh.id !== selected) notify(`${titleOf(fresh).name} đã gửi tin nhắn mới.`)
+      if (fresh.id !== selected) notify(t`${titleOf(fresh).name} đã gửi tin nhắn mới.`)
     }
   }, [conversations, loadedChats])
 
@@ -253,13 +260,13 @@ function Workspace({ user }) {
   useIncomingTone(controller.displayed?.status === 'ringing' && controller.displayed.calleeUid === user.uid, messageCue)
   const open = async uid => {
     try {
-      if (blocked.includes(uid)) throw new Error('Bạn đã chặn tài khoản này.')
+      if (blocked.includes(uid)) throw new Error(t('Bạn đã chặn tài khoản này.'))
       setChat(await openDirect(uid))
     } catch (failure) { error(failure) }
   }
   const callFriend = async (uid, media) => {
     try {
-      if (blocked.includes(uid)) throw new Error('Bạn đã chặn tài khoản này.')
+      if (blocked.includes(uid)) throw new Error(t('Bạn đã chặn tài khoản này.'))
       const id = await openDirect(uid)
       await controller.outgoing({ id, participantIds: [user.uid, uid] }, media)
     } catch (failure) { error(failure) }
@@ -271,50 +278,50 @@ function Workspace({ user }) {
     if (selected) setChat('', true)
   }
   const doSignOut = async () => {
-    if (controller.displayed) { error(new Error('Kết thúc cuộc gọi trước khi đăng xuất.')); return }
+    if (controller.displayed) { error(new Error(t('Kết thúc cuộc gọi trước khi đăng xuất.'))); return }
     await releasePresence.current?.()
     await disableNotifications(user.uid).catch(() => {})
     await signOut(auth)
   }
-  const navigation = <nav className="navigation" aria-label="Điều hướng chính">{tabs.map(({ key, label, icon: Icon }) => {
+  const navigation = <nav className="navigation" aria-label={t("Điều hướng chính")}>{tabs.map(({ key, label, icon: Icon }) => {
     const count = key === 'messages' ? unreadCount : key === 'friends' ? incoming : 0
     return <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => changeTab(key)}>
       <span className="nav-icon"><Icon size={22} strokeWidth={tab === key ? 2.25 : 1.7} />{count > 0 && <i>{count > 99 ? '99+' : count}</i>}</span>
-      <span>{label}</span>
+      <span>{t(label)}</span>
     </button>
   })}</nav>
   const dialogProps = { error, close, notify }
   const dialogCommon = { ...dialogProps, user, friendships, open }
-  const account = own || { displayName: user.displayName || 'Người dùng UTEChat', photoUrl: user.photoURL }
+  const account = own || { displayName: user.displayName || t('Người dùng UTEChat'), photoUrl: user.photoURL }
   const install = onIos() && !navigator.standalone && !window.matchMedia('(display-mode: standalone)').matches
   const managedGroup = dialogs?.type === 'manage' ? conversations.find(row => row.id === dialogs.id) : null
 
   return <div ref={workspace} className={`workspace ${selected ? 'has-chat' : ''} ${tab === 'moments' ? 'tin-active' : ''}`}>
     <aside className="rail"><Brand text={false} />{navigation}
-      <button className="rail-profile" onClick={() => changeTab('profile')} aria-label="Hồ sơ của bạn"><Avatar name={account.displayName} photo={account.photoUrl} size={39} /></button></aside>
+      <button className="rail-profile" onClick={() => changeTab('profile')} aria-label={t("Hồ sơ của bạn")}><Avatar name={account.displayName} photo={account.photoUrl} size={39} /></button></aside>
     <aside className="sidebar">
       {tab !== 'moments' && <div className={`sidebar-top tab-${tab}`}>
-        <div className="sidebar-heading"><div className="sidebar-title"><h1>{tabs.find(item => item.key === tab).label}</h1></div>
+        <div className="sidebar-heading"><div className="sidebar-title"><h1>{t(tabs.find(item => item.key === tab).label)}</h1></div>
           <div className="header-tools">
             {tab !== 'community' &&
-              <IconButton icon={QrCode} label="Mã QR kết bạn" onClick={() => setDialog({ type: 'qr' })} />}
-            {tab === 'messages' && <IconButton icon={Plus} label="Tạo nhóm" onClick={() => setDialog({ type: 'create' })} />}
-            {tab === 'profile' && <IconButton icon={Settings} label="Cài đặt hồ sơ" onClick={() => {
+              <IconButton icon={QrCode} label={t("Mã QR kết bạn")} onClick={() => setDialog({ type: 'qr' })} />}
+            {tab === 'messages' && <IconButton icon={Plus} label={t("Tạo nhóm")} onClick={() => setDialog({ type: 'create' })} />}
+            {tab === 'profile' && <IconButton icon={Settings} label={t("Cài đặt hồ sơ")} onClick={() => {
               const target = document.getElementById('profile-settings')
               target?.scrollIntoView({ block: 'start' })
               target?.focus({ preventScroll: true })
             }} />}
           </div>
         </div>
-        {tab !== 'profile' && <button className="search-trigger" aria-label="Tìm kiếm"
-          onClick={() => setDialog({ type: 'search' })}><Search size={22} /><span>Tìm kiếm</span></button>}
+        {tab !== 'profile' && <button className="search-trigger" aria-label={t("Tìm kiếm")}
+          onClick={() => setDialog({ type: 'search' })}><Search size={22} /><span>{t("Tìm kiếm")}</span></button>}
       </div>}
       <div className="sidebar-scroll">
-        {!own && loadError && <div className="sidebar-page"><Empty icon={CircleAlert} title="Chưa tải được hồ sơ"
-          action={<button className="secondary" onClick={() => { setLoadError(false); setLoadAttempt(loadAttempt + 1) }}>Thử lại</button>} /></div>}
-        {!own && !loadError && <p className="loader" role="status">Đang tải tài khoản…</p>}
+        {!own && loadError && <div className="sidebar-page"><Empty icon={CircleAlert} title={t("Chưa tải được hồ sơ")}
+          action={<button className="secondary" onClick={() => { setLoadError(false); setLoadAttempt(loadAttempt + 1) }}>{t("Thử lại")}</button>} /></div>}
+        {!own && !loadError && <p className="loader" role="status">{t("Đang tải tài khoản…")}</p>}
         {own && tab === 'messages' && (loadedChats ? <ChatList {...{ sorted, selected, titleOf, hidden, drafts, preferences }}
-          uid={user.uid} choose={setChat} openSearch={() => setDialog({ type: 'search' })} /> : <p className="loader" role="status">Đang tải hội thoại…</p>)}
+          uid={user.uid} choose={setChat} openSearch={() => setDialog({ type: 'search' })} /> : <p className="loader" role="status">{t("Đang tải hội thoại…")}</p>)}
         {own && tab === 'friends' && <Friends {...{ uid: user.uid, people, friendships, open, blocked, error, setDialog }} call={callFriend} />}
         {own && tab === 'moments' && <Moments key={momentTarget.revision} initialId={momentTarget.id} initialHistory={momentTarget.personal}
           {...{ people, account, error, notify }} friends={accepted.filter(friend => !blocked.includes(friend.id))}
@@ -323,8 +330,8 @@ function Workspace({ user }) {
           manage={id => setDialog({ type: 'manage', id })} create={() => setDialog({ type: 'create' })} />}
         {own && tab === 'profile' && <>
           <Profile {...{ user, presence, blocked, people, setDialog, error, notify }} data={account} openHistory={() => openMoment(null, true)}
-            signout={() => setConfirmation({ title: 'Đăng xuất', description: 'Bạn có thể đăng nhập lại bằng tài khoản hiện tại.', label: 'Đăng xuất', action: doSignOut })} />
-          {install && <p className="install-tip">Để mở như ứng dụng trên iPhone, chọn <b>Chia sẻ</b> rồi <b>Thêm vào MH chính</b> trong Safari.</p>}
+            signout={() => setConfirmation({ title: t('Đăng xuất'), description: t('Bạn có thể đăng nhập lại bằng tài khoản hiện tại.'), label: t('Đăng xuất'), action: doSignOut })} />
+          {install && <p className="install-tip">{t("Để mở như ứng dụng trên iPhone, chọn")}{' '}<b>{t("Chia sẻ")}</b>{' '}{t("rồi")}{' '}<b>{t("Thêm vào MH chính")}</b> trong Safari.</p>}
         </>}
       </div>
       <div className="mobile-nav">{navigation}</div>
@@ -350,11 +357,11 @@ function Workspace({ user }) {
         showDialog={setDialog} onBack={() => setChat('')} /> :
         <div className="workspace-empty">
           <Brand />
-          {selected && !loadedChats ? <p>Đang mở cuộc trò chuyện…</p> :
-            selected ? <><h2>Hội thoại không khả dụng</h2><button className="secondary" onClick={() => setChat('', true)}>Về danh sách tin nhắn</button></> :
+          {selected && !loadedChats ? <p>{t("Đang mở cuộc trò chuyện…")}</p> :
+            selected ? <><h2>{t("Hội thoại không khả dụng")}</h2><button className="secondary" onClick={() => setChat('', true)}>{t("Về danh sách tin nhắn")}</button></> :
               <><span className="welcome-icon"><MessageSquare size={54} strokeWidth={1.3} /><i /></span>
-                <h2>Hôm nay bạn muốn trò chuyện với ai?</h2><p>Chọn một cuộc trò chuyện hoặc tìm bạn bè để bắt đầu.</p>
-                <button className="primary" onClick={() => setDialog({ type: 'search' })}><Search size={18} /> Tìm bạn bè <ArrowRight size={17} /></button></>}
+                <h2>{t("Hôm nay bạn muốn trò chuyện với ai?")}</h2><p>{t("Chọn một cuộc trò chuyện hoặc tìm bạn bè để bắt đầu.")}</p>
+                <button className="primary" onClick={() => setDialog({ type: 'search' })}><Search size={18} />{' '}{t("Tìm bạn bè")}{' '}<ArrowRight size={17} /></button></>}
         </div>}
     </main>
 
@@ -369,8 +376,8 @@ function Workspace({ user }) {
     {dialogs?.type === 'nickname' && <NicknameEditor data={dialogs} close={close} />}
     {dialogs?.type === 'wallpaper' && <WallpaperPicker data={dialogs.options} replace={setDialog} error={error} />}
     {dialogs?.type === 'info' && <Modal title={dialogs.title} onClose={close}><p>{dialogs.description}</p></Modal>}
-    {dialogs?.type === 'password' && <Modal title="Đổi mật khẩu" onClose={close}>
-      <PhoneAccountForm mode="change" user={user} onDone={() => { close(); notify('Đã đổi mật khẩu.') }} />
+    {dialogs?.type === 'password' && <Modal title={t("Đổi mật khẩu")} onClose={close}>
+      <PhoneAccountForm mode="change" user={user} onDone={() => { close(); notify(t('Đã đổi mật khẩu.')) }} />
     </Modal>}
     {dialogs?.type === 'blocked' && <BlockedList {...dialogProps} {...{ blocked, people }} />}
     {dialogs?.type === 'options' && <ChatOptions {...dialogProps} data={dialogs} replace={setDialog} confirm={setConfirmation}
@@ -383,15 +390,15 @@ function Workspace({ user }) {
       chat={() => { close(); if (dialogs.conversationId) setChat(dialogs.conversationId); else open(dialogs.uid) }}
       remove={() => {
         const friendship = friendships.find(item => item.status === 'accepted' && [item.fromUid, item.toUid].includes(dialogs.uid))
-        if (!friendship) { error(new Error('Hai bạn hiện không có trong danh sách bạn bè.')); return }
-        setConfirmation({ title: 'Xóa bạn', description: 'Người này sẽ được xóa khỏi danh sách bạn bè của bạn.',
-          label: 'Xóa bạn', danger: true, action: async () => { await answerFriend(friendship.id, false); close(); notify('Đã xóa bạn.') } })
+        if (!friendship) { error(new Error(t('Hai bạn hiện không có trong danh sách bạn bè.'))); return }
+        setConfirmation({ title: t('Xóa bạn'), description: t('Người này sẽ được xóa khỏi danh sách bạn bè của bạn.'),
+          label: t('Xóa bạn'), danger: true, action: async () => { await answerFriend(friendship.id, false); close(); notify(t('Đã xóa bạn.')) } })
       }} />}
     {dialogs?.type === 'poll' && <PollDialog {...dialogProps} data={dialogs} />}
     {dialogs?.type === 'gallery' && <Gallery {...dialogProps} id={dialogs.id} hidden={hidden}
       open={({ message }) => setDialog({ type: 'image', message })} />}
     {dialogs?.type === 'image' && <ImageDialog data={dialogs} {...dialogProps} />}
-    {dialogs?.type === 'emoji' && <Modal title="Biểu tượng cảm xúc" onClose={close}><div className="emoji-grid">{reactions.map(emoji =>
+    {dialogs?.type === 'emoji' && <Modal title={t("Biểu tượng cảm xúc")} onClose={close}><div className="emoji-grid">{reactions.map(emoji =>
       <button aria-label={emoji} key={emoji} onClick={() => { close(); requestAnimationFrame(() => dialogs.pick(emoji)) }}>{emoji}</button>)}</div></Modal>}
     {confirmation && <Confirm data={confirmation} onClose={() => setConfirmation(null)} error={error} />}
     <CallOverlay {...{ controller, uid: user.uid, error }} />
@@ -401,14 +408,14 @@ function Workspace({ user }) {
 
 function NicknameEditor({ data, close }) {
   const [name, setName] = useState(data.settings.nickname || '')
-  return <Modal title="Đổi tên gợi nhớ" onClose={close}><form className="stack" onSubmit={event => {
+  return <Modal title={t("Đổi tên gợi nhớ")} onClose={close}><form className="stack" onSubmit={event => {
     event.preventDefault(); data.setSettings({ ...data.settings, nickname: name.trim() }); close()
   }}>
-    <label>Tên gợi nhớ<input autoFocus value={name} maxLength={80} onChange={event => setName(event.target.value)} /></label>
-    <p className="muted">Tên gợi nhớ chỉ hiển thị trên trình duyệt này.</p>
+    <label>{t("Tên gợi nhớ")}<input autoFocus value={name} maxLength={80} onChange={event => setName(event.target.value)} /></label>
+    <p className="muted">{t("Tên gợi nhớ chỉ hiển thị trên trình duyệt này.")}</p>
     <div className="button-row">
-      <button type="button" className="secondary" onClick={() => { data.setSettings({ ...data.settings, nickname: '' }); close() }}>Mặc định</button>
-      <button className="primary">Lưu</button>
+      <button type="button" className="secondary" onClick={() => { data.setSettings({ ...data.settings, nickname: '' }); close() }}>{t("Mặc định")}</button>
+      <button className="primary">{t("Lưu")}</button>
     </div>
   </form></Modal>
 }
@@ -418,13 +425,13 @@ const wallpapers = [
 ]
 function WallpaperPicker({ data, replace, error }) {
   const back = () => replace(data)
-  return <Modal title="Đổi hình nền" onClose={back} onBack={back} className="app-screen">
+  return <Modal title={t("Đổi hình nền")} onClose={back} onBack={back} className="app-screen">
     <div className="wallpaper-picker">{wallpapers.map(([value, label]) =>
       <button key={value} aria-pressed={(data.settings.wallpaper || 'cloud') === value} onClick={async () => {
         const settings = { ...data.settings, wallpaper: value }
         try { await data.setSettings(settings); replace({ ...data, settings }) } catch (failure) { error(failure) }
       }}>
-        <span className={`wallpaper-swatch ${value}`} aria-hidden="true"><i /><i /></span>{label}
+        <span className={`wallpaper-swatch ${value}`} aria-hidden="true"><i /><i /></span>{t(label)}
       </button>)}
     </div>
   </Modal>
@@ -444,26 +451,25 @@ function ProfileEditor({ data, close, error, notify }) {
   const input = (key, label, maxLength, type) => <label>{label}<input type={type || 'text'} value={form[key]} maxLength={maxLength}
     required={key === 'displayName'} onChange={event => setForm({ ...form, [key]: event.target.value })} /></label>
   const dismiss = () => { if (!busy) close() }
-  return <Modal title="Chỉnh sửa hồ sơ" onClose={dismiss} onBack={dismiss} className="app-screen"><form className="stack" onSubmit={async event => {
+  return <Modal title={t("Chỉnh sửa hồ sơ")} onClose={dismiss} onBack={dismiss} className="app-screen"><form className="stack" onSubmit={async event => {
     event.preventDefault(); setBusy(true)
     try {
       const photoUrl = photo ? await uploadAvatar(photo) : form.photoUrl
       await saveProfile({ ...form, photoUrl })
       close()
-      notify('Đã lưu hồ sơ.')
+      notify(t('Đã lưu hồ sơ.'))
     } catch (failure) { error(failure); setBusy(false) }
   }}>
     <div className="settings-hero">
-      {preview ? <img className="profile-preview" src={preview} alt="Xem trước ảnh đại diện" /> :
+      {preview ? <img className="profile-preview" src={preview} alt={t("Xem trước ảnh đại diện")} /> :
         <Avatar name={form.displayName} photo={form.photoUrl} size={80} />}
-      <label className="file-button secondary">Chọn ảnh đại diện
-        <input type="file" accept="image/*" disabled={busy} onChange={event => setPhoto(event.target.files[0] || null)} />
+      <label className="file-button secondary">{t("Chọn ảnh đại diện")}{' '}<input type="file" accept="image/*" disabled={busy} onChange={event => setPhoto(event.target.files[0] || null)} />
       </label>
     </div>
-    {input('displayName', 'Tên hiển thị', 80)}
-    <label>Giới thiệu<textarea maxLength={300} value={form.bio} onChange={event => setForm({ ...form, bio: event.target.value })} /></label>
-    {input('photoUrl', 'Đường dẫn ảnh đại diện HTTPS', 2048, 'url')}
-    <button className="primary wide" disabled={busy}>Lưu thay đổi</button>
+    {input('displayName', t('Tên hiển thị'), 80)}
+    <label>{t("Giới thiệu")}<textarea maxLength={300} value={form.bio} onChange={event => setForm({ ...form, bio: event.target.value })} /></label>
+    {input('photoUrl', t('Đường dẫn ảnh đại diện HTTPS'), 2048, 'url')}
+    <button className="primary wide" disabled={busy}>{t("Lưu thay đổi")}</button>
   </form></Modal>
 }
 
@@ -478,8 +484,8 @@ function ImageDialog({ data, close, error }) {
     }).catch(failure => { if (failure.name !== 'AbortError') error(failure) })
     return () => { controller.abort(); if (object) URL.revokeObjectURL(object) }
   }, [data.url, data.message, error])
-  return <Modal title="Ảnh trong cuộc trò chuyện" onClose={close} className="image-dialog">
-    {url ? <img src={url} alt="Ảnh trong tin nhắn" /> : <Empty icon={ImageIcon} title="Đang tải ảnh…" />}
+  return <Modal title={t("Ảnh trong cuộc trò chuyện")} onClose={close} className="image-dialog">
+    {url ? <img src={url} alt={t("Ảnh trong tin nhắn")} /> : <Empty icon={ImageIcon} title={t("Đang tải ảnh…")} />}
   </Modal>
 }
 

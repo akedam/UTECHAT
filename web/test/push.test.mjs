@@ -42,10 +42,25 @@ function fixture(windows = []) {
   return {
     shown, opened,
     bind(uid) { return emit('message', { source: { type: 'window' }, data: { type: 'account', uid }, ports: [] }) },
+    language(language) { return emit('message', { source: { type: 'window' }, data: { type: 'language', language } }) },
     deliver(data) { return emit('push', { data: { json: () => ({ data }) } }) },
     click(data = shown.at(-1)?.data) { return emit('notificationclick', { notification: { data, close() {} } }) }
   }
 }
+
+test('background push uses the selected language and keeps previews private', async () => {
+  const sw = fixture();
+  await sw.bind('alice');
+  await sw.language('en');
+  await sw.deliver({ eventType: 'call', recipientUid: 'alice', callId: 'call1', conversationId: 'chat1' });
+  await sw.deliver({ eventType: 'message', recipientUid: 'alice', conversationId: 'chat1', preview: 'Private' });
+  assert.deepEqual(sw.shown.map(({ title, body }) => [title, body]), [
+    ['UTEChat call', 'Open UTEChat to answer.'], ['UTEChat', 'You have a new message.']
+  ]);
+  await sw.language('vi');
+  await sw.deliver({ eventType: 'message', recipientUid: 'alice', conversationId: 'chat1' });
+  assert.equal(sw.shown.at(-1).body, 'Bạn có tin nhắn mới.');
+});
 
 test('valid pushes show a notification even with UTEChat focused, and clear on account logout', async () => {
   const sw = fixture([{ focused: true }])

@@ -25,10 +25,15 @@ async function request(action, fields) {
   return payload;
 }
 
-async function otp(phoneNumber, idToken) {
+async function challenge(phoneNumber) {
   const { sessionInfo } = await request("sendVerificationCode", { phoneNumber });
   const response = await fetch(origin + "/emulator/v1/projects/" + projectId + "/verificationCodes");
   const code = (await response.json()).verificationCodes.find(entry => entry.sessionInfo === sessionInfo).code;
+  assert.match(code, /^\d{6}$/);
+  return { sessionInfo, code };
+}
+
+async function confirm({ sessionInfo, code }, idToken) {
   const session = await request("signInWithPhoneNumber", { sessionInfo, code, idToken });
   return auth.verifyIdToken(session.idToken, true);
 }
@@ -43,12 +48,17 @@ async function session(result) {
 async function main() {
   try {
     const phone = "+16505550101", oldPassword = "first-password-33", newPassword = "second-password-66";
-    const signupProof = await otp(phone);
+    const signup = await challenge(phone);
+    const signupProof = await confirm(signup);
     assert.equal(verifiedAccount(signupProof), false);
     assert.equal((await session(await service.update("register", signupProof, { password: oldPassword, displayName: "Phone Tester" }))).uid, signupProof.uid);
     assert.equal((await session(await service.login({ phone, password: oldPassword }))).uid, signupProof.uid);
     await new Promise(resolve => setTimeout(resolve, 1100));
-    const resetProof = await otp(phone);
+    let reset = await challenge(phone);
+    if (reset.code === signup.code) reset = await challenge(phone);
+    assert.notEqual(reset.code, signup.code);
+    await assert.rejects(confirm({ ...reset, code: signup.code }), /INVALID_CODE/);
+    const resetProof = await confirm(reset);
     assert.equal((await session(await service.update("reset", resetProof, { password: newPassword }))).uid, signupProof.uid);
     await assert.rejects(service.login({ phone, password: oldPassword }), /invalid-phone-credentials/);
     const credentials = { email: "legacy@example.test", password: "legacy-password-88", returnSecureToken: true };
@@ -56,7 +66,7 @@ async function main() {
     await auth.updateUser(legacy.localId, { emailVerified: true });
     const reauth = await request("signInWithPassword", credentials);
     assert.equal(verifiedAccount(await auth.verifyIdToken(reauth.idToken, true)), false);
-    const linkProof = await otp("+16505550102", reauth.idToken);
+    const linkProof = await confirm(await challenge("+16505550102"), reauth.idToken);
     assert.equal(linkProof.uid, legacy.localId);
     assert.equal(linkProof.firebase.sign_in_provider, "phone");
     await assert.rejects(service.update("register", linkProof, { password: newPassword, displayName: "Legacy" }),
@@ -68,7 +78,7 @@ async function main() {
     for (const account of emailAccounts) await auth.deleteUser(account.uid);
     assert.equal((await session(await service.login({ phone, password: newPassword }))).uid, signupProof.uid);
     assert.equal((await auth.listUsers()).users.length, 1);
-    console.log("Firebase Auth emulator passed phone-only signup, login, reset and email-account removal.");
+    console.log("Firebase Auth emulator passed signup, login, OTP rotation on reset and email-account removal.");
   } finally {
     await db.terminate();
     await deleteApp(app);

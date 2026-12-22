@@ -1,242 +1,149 @@
 # UTEChat
 
-UTEChat là ứng dụng trò chuyện cho Android và trình duyệt, phát triển cho đồ án môn học. Android dùng Java/XML và Material Components. Web dùng React/Vite. Dữ liệu đồng bộ qua Firebase, backend Node.js xử lý các thao tác tin cậy, Agora truyền âm thanh/video và Supabase lưu media riêng tư.
+UTEChat là ứng dụng trò chuyện trên Android và trình duyệt. Bạn có thể nhắn tin với bạn bè, lập nhóm, gọi thoại hoặc video và chia sẻ ảnh trong mục **Tin**. Đây là dự án đồ án môn học.
 
-Tài liệu tổng hợp, cập nhật ngày 23/11/2026.
+**[Mở UTEChat trên web](https://utechat-ab9d8.web.app/)** · [Chức năng](#utechat-làm-được-gì) · [Chạy mã nguồn](#chạy-mã-nguồn) · [Kiểm thử](#kiểm-thử)
 
-## Trạng thái triển khai
+## Dùng thử
 
-| Thành phần | Cấu hình |
+- **Máy tính.** Mở [UTEChat Web](https://utechat-ab9d8.web.app/) bằng trình duyệt.
+- **iPhone hoặc iPad.** Mở cùng địa chỉ bằng Safari. Để có biểu tượng UTEChat trên màn hình chính, chọn **Chia sẻ → Thêm vào Màn hình chính**.
+- **Android.** Tải APK ARM64 mới nhất cho Android 8 trở lên trong [GitHub Releases](https://github.com/akedam/UTECHAT/releases/latest). APK là tệp cài đặt dành cho thiết bị Android.
+
+### Bắt đầu trò chuyện
+
+1. **Đăng nhập bằng số điện thoại và mật khẩu.** Khi đăng ký, đổi mật khẩu hoặc đặt lại mật khẩu, UTEChat yêu cầu mã xác minh 6 chữ số (OTP).
+2. **Kết bạn.** Mở **Tìm kiếm**, nhập tên hoặc đầy đủ số điện thoại của người bạn muốn tìm rồi gửi lời mời. Bạn cũng có thể quét mã QR kết bạn của họ.
+3. **Nhắn tin hoặc gọi.** Sau khi lời mời được chấp nhận, mở cuộc trò chuyện. Bấm biểu tượng điện thoại để gọi thoại hoặc biểu tượng máy quay để gọi video. Cấp quyền micro và camera khi thiết bị hỏi.
+4. **Bật thông báo nếu muốn.** Trên iPhone và iPad, thông báo web cần phiên bản 16.4 trở lên. Hãy mở UTEChat từ biểu tượng đã thêm vào màn hình chính rồi bật thông báo trong ứng dụng. [Hướng dẫn Web Push của WebKit](https://webkit.org/blog/13878/)
+
+## UTEChat làm được gì?
+
+| Chức năng | Bạn có thể làm gì? |
 | --- | --- |
-| Web công khai | https://utechat-ab9d8.web.app/ |
-| Firebase project | `utechat-ab9d8` |
-| Backend HTTPS | https://utechat-test-backend.onrender.com |
-| Render | `utechat-test-backend`, Free, Singapore |
-| Kho tệp | Supabase, bucket riêng tư `utechat-media` |
-| Media cuộc gọi | Agora RTC |
+| **Tin nhắn** | Chat riêng hoặc trong nhóm. Xem lịch sử, nhận biết tin chưa đọc và giữ bản nháp theo từng cuộc trò chuyện. Nhấn giữ tin nhắn để trả lời trích dẫn, sao chép, chuyển tiếp, thả cảm xúc, ghim hoặc xóa tùy quyền và loại tin. |
+| **Ảnh, giọng nói và tệp** | Gửi ảnh JPEG, PNG, WebP, ghi âm, gửi tài liệu PDF, DOCX, TXT và tạo bình chọn từ 2 đến 6 lựa chọn. Ảnh hoặc tài liệu đính kèm tối đa 8 MiB mỗi tệp. |
+| **Bạn bè và hồ sơ** | Gửi và nhận lời mời, tìm bạn theo tên hoặc số điện thoại, chia sẻ mã QR, đổi ảnh đại diện, chặn hoặc báo cáo người dùng. |
+| **Nhóm và cộng đồng** | Tạo nhóm từ 3 đến 5 người, tính cả người tạo. Khi nhóm đủ 5 người, trưởng nhóm có thể nâng thành cộng đồng và mời thêm người, tối đa 10 thành viên. Có ba vai trò gồm trưởng nhóm, phó nhóm và thành viên. |
+| **Gọi thoại và video** | Gọi riêng, bật hoặc tắt camera trong cuộc gọi và xem cuộc gọi nhỡ trong lịch sử chat. |
+| **Tin** | Chụp hoặc chọn ảnh, dùng bộ lọc, thêm chú thích, chọn người được xem, xem lại bài đã đăng và trả lời Tin qua cuộc trò chuyện. |
+| **Ngôn ngữ** | Đổi giữa tiếng Việt và tiếng Anh trong **Hồ sơ** trên Android và web. |
 
-Bản web công khai đã chuyển sang số điện thoại và mật khẩu. Đăng ký, đổi và đặt lại mật khẩu dùng OTP. Firebase đã tắt Email/Password và Google. Gói Spark hiện phục vụ demo bằng số thử được cấu hình trong Firebase.
+Khi nhóm đủ người, ứng dụng gợi ý nâng lên cộng đồng. Trưởng nhóm hoặc người duy nhất còn lại có thể xóa nhóm. Nếu muốn rời nhóm còn nhiều người, trưởng nhóm cần chuyển quyền cho thành viên khác trước.
 
-Backend xác thực điện thoại đã phát hành từ nhánh `codex/phone-auth-release`. Các thay đổi Android, web và tệp demo OTP còn ở workspace phát triển tại thời điểm tổng hợp tài liệu. Cần đồng bộ chúng trước khi tái tạo bản điện thoại hoàn chỉnh từ checkout mới của `main`. Commit dọn tài liệu chỉ cập nhật tài liệu.
+## Nếu gặp lỗi khi dùng thử
 
-## Chức năng
-
-- Chat riêng/nhóm theo thời gian thực, lịch sử phân trang, trạng thái gửi/đọc và bản nháp theo hội thoại.
-- Tên người gửi và nội dung xem trước in đậm khi chưa đọc, trở lại bình thường khi đã đọc.
-- Trả lời trích dẫn, sao chép, chuyển tiếp, ghim, biểu cảm và xóa tin nhắn theo quyền.
-- Tìm bạn, lời mời kết bạn, hồ sơ, avatar, chặn, báo cáo và QR cá nhân.
-- Ảnh JPEG/PNG/WebP, tin nhắn thoại AAC/MP4 và bình chọn 2–6 lựa chọn.
-- Gọi thoại/video riêng bằng Agora, tiếp nhận và ghi lịch sử cuộc gọi vào chat.
-- Tab Tin có chụp/chọn ảnh, chú thích, bộ lọc, chọn người xem, lịch sử và trả lời qua chat.
-- Thông báo tin nhắn/cuộc gọi qua FCM, tùy chọn xem trước và trạng thái hoạt động.
-
-Workspace có thêm giao diện tiếng Việt/Anh trên Android và tệp đính kèm PDF, DOCX, TXT tối đa 8 MiB. Khi phát hành các phần này cần đồng bộ client, backend, rules và MIME của bucket.
-
-Nhóm mới có 3–5 người, tính cả người tạo. Khi đủ 5 người, trưởng nhóm có thể nâng thành cộng đồng, tối đa 10 người. Vai trò gồm `owner` (trưởng nhóm), `admin` (phó nhóm), `member`. Nhóm đầy hiển thị yêu cầu nâng lên cộng đồng. Chỉ trưởng nhóm hoặc thành viên duy nhất còn lại được xóa nhóm. Trưởng nhóm cần chuyển quyền trước khi rời nhóm có nhiều người.
-
-## Cấu trúc và công nghệ
-
-| Đường dẫn | Nội dung |
+| Hiện tượng | Cách kiểm tra |
 | --- | --- |
-| `app/src/main/java/com/example/utechat/` | Android, chia `feature`, `data`, `domain`, `core`, `app` |
-| `app/src/main/res/` | XML, chuỗi hiển thị và tài nguyên Android |
-| `web/src/` | React, Firebase client, chat, gọi, bạn bè và Tin |
-| `server/call-token/` | Node.js, Firebase Admin, Agora token, FCM và media |
-| `shared/` | Tài nguyên chung và bộ lọc ảnh |
-| `tests/` | Kiểm thử Firebase Rules |
-| `app/src/test/`, `app/src/androidTest/`, `web/test/` | Kiểm thử client |
-| `scripts/` | Chuẩn bị và đóng gói bản Android thử nghiệm |
+| **Không nhận được OTP** | Nếu nhóm đã cấp số thử và mã OTP, hãy dùng đúng cặp số và mã được cấp. Nếu bạn đang chạy Firebase Emulator, xem [hướng dẫn lấy mã OTP cục bộ](#demo-otp-cục-bộ). |
+| **Cuộc gọi không có tiếng hoặc hình** | Kiểm tra kết nối và quyền micro, camera trên cả hai máy. Khi gọi trên web, giữ UTEChat mở. |
+| **Không thấy thông báo khi đóng ứng dụng** | Kiểm tra quyền thông báo. Trên Android, mở lại ứng dụng nếu đã chọn **Buộc dừng**. Chế độ tiết kiệm pin và quyền hiển thị cuộc gọi toàn màn hình có thể ảnh hưởng cách thiết bị báo. |
+| **Không gửi được tệp** | Kiểm tra định dạng và dung lượng. Nếu gửi tệp được nhưng trả lời trích dẫn tệp bị lỗi, người quản lý cần đối chiếu [quyền đọc và ghi trên Firebase](firestore.rules) với phiên bản đang triển khai. |
+| **Lần truy cập đầu mất nhiều thời gian** | Máy chủ demo trên Render có thể cần thời gian khởi động lại sau khi không có người dùng. Thử lại sau khi máy chủ sẵn sàng. [Giới hạn Render Free](https://render.com/docs/free) |
+| **Web vẫn hiển thị giao diện cũ** | Tải lại trang. Nếu mở từ biểu tượng trên màn hình chính, đóng rồi mở lại UTEChat. |
 
-Android dùng Activity/Fragment, ViewModel, LiveData và repository. Firestore listeners đồng bộ chat và signaling cuộc gọi. Agora truyền media. Backend xác minh quyền trước khi cấp token hoặc truy cập kho tệp.
+## Dự án hoạt động thế nào?
 
-Android Gradle Plugin 9.5.0, Gradle Wrapper 9.6.0 và JDK 25 cho Gradle. Java source/target là Java 11. Android `minSdk 26`, `compileSdk/targetSdk 37`. Phiên bản dependency nằm trong [gradle/libs.versions.toml](gradle/libs.versions.toml), [app/build.gradle.kts](app/build.gradle.kts), [web/package.json](web/package.json) và [server/call-token/package.json](server/call-token/package.json).
+Khi bạn gửi tin nhắn, ứng dụng ghi tin vào Firebase. Thiết bị của người nhận lấy tin mới từ đó. Ảnh và tài liệu được lưu riêng trong Supabase. Máy chủ UTEChat kiểm tra ai có quyền truy cập tệp, gửi thông báo và cấp quyền tham gia cuộc gọi. Agora truyền âm thanh và video giữa hai thiết bị.
 
-## Chuẩn bị môi trường
+| Thành phần | Làm gì? | Đọc mã ở đâu? |
+| --- | --- | --- |
+| Android | Ứng dụng điện thoại viết bằng Java/XML | [app/](app/) |
+| Web | Giao diện React chạy trong trình duyệt | [web/](web/) |
+| Máy chủ (backend) | Xác minh tài khoản, kiểm tra quyền tệp và gửi thông báo | [server/call-token/](server/call-token/) |
+| Firebase | Đăng nhập, dữ liệu chat, trạng thái hoạt động, thông báo và nơi lưu bản web | [firebase.json](firebase.json) · [firestore.rules](firestore.rules) · [database.rules.json](database.rules.json) |
+| Tài nguyên dùng chung | Bộ lọc và tài nguyên của mục Tin | [shared/](shared/) |
 
-- Android Studio tương thích cấu hình Gradle, Android SDK 37 và điện thoại Android 8 trở lên hoặc máy ảo.
-- Node.js 22 trở lên, npm, Firebase CLI và Java để chạy Emulator Suite.
-- Cấu hình Firebase, Agora và Supabase khi kiểm tra các dịch vụ thật.
+Firestore giữ nội dung tin nhắn, quan hệ bạn bè, thành viên nhóm và mốc đã đọc. Realtime Database giữ trạng thái hoạt động. Tên và ảnh đại diện dùng để tìm bạn nằm trong hồ sơ công khai. Tra cứu số điện thoại phải qua máy chủ, và kết quả chỉ trả về thông tin hồ sơ dùng để nhận diện người đó.
 
-Trên PowerShell, dùng `npm.cmd` và `firebase.cmd` nếu Windows chặn tệp `.ps1` tương ứng.
+Mỗi cuộc gọi có một mã cố định cho bản ghi lịch sử để hai thiết bị không tạo hai dòng cho cùng một cuộc gọi. Cuộc gọi đến có thời gian đổ chuông 45 giây. Xóa người dùng trong Firebase Authentication chỉ xóa thông tin đăng nhập của tài khoản đó. Việc dọn hồ sơ, tin nhắn và tệp cần xử lý riêng.
 
-## Chạy Android
+## Chạy mã nguồn
 
-1. Mở thư mục gốc trong Android Studio và chờ Gradle Sync.
-2. Đăng ký Firebase Android app `com.example.utechat`, đặt cấu hình tại `app/google-services.json`.
-3. Với Phone Authentication, khai báo SHA-1 và SHA-256 của chứng thư ký app trong Firebase.
-4. Cấu hình `agora.local.properties`, chọn thiết bị rồi dùng Run của `app`.
+Phần dưới dành cho người muốn chạy hoặc chỉnh sửa dự án. Nếu chỉ muốn trải nghiệm, dùng [bản web](https://utechat-ab9d8.web.app/).
 
-Ví dụ cấu hình client
+### Chuẩn bị
 
-```properties
-utechatAgoraAppId=YOUR_AGORA_APP_ID
-utechatAgoraTokenServerUrl=https://utechat-test-backend.onrender.com/api/rtc-token
-utechatUseBackendMedia=true
-```
+- **Chạy web và máy chủ Node.js.** Cài Node.js **22.12 trở lên** và npm.
+- **Chạy Android.** Cài Android Studio, Android SDK 37 và chọn JDK 25 cho Gradle. Android 8 trở lên có thể cài ứng dụng. Phiên bản thư viện và cấu hình build nằm trong [gradle/libs.versions.toml](gradle/libs.versions.toml) và [app/build.gradle.kts](app/build.gradle.kts).
+- **Chạy Firebase giả lập hoặc triển khai.** Cài Firebase CLI và Java. Các lệnh dưới đây dùng PowerShell trên Windows. `npm.cmd` và `firebase.cmd` có thể chạy khi PowerShell chặn tệp lệnh `.ps1`.
 
-Gradle đọc cấu hình này trong `app/build.gradle.kts`. Tham số `-P` được ưu tiên. Điện thoại thật có thể kết nối Android Studio qua USB debugging. Khi thiếu Firebase app configuration, repository mock hỗ trợ một số màn hình với dữ liệu cục bộ. Bạn bè, push, media và Agora cần dịch vụ tương ứng.
+### Web trên máy tính
 
-Biên dịch mã và chạy unit test trước khi đóng gói
-
-```powershell
-.\gradlew.bat :app:compileDebugJavaWithJavac :app:testDebugUnitTest
-```
-
-## Chạy web và dùng trên iPhone
-
-Từ thư mục gốc
+Mở PowerShell ở thư mục chứa `README.md` và chạy hai lệnh. Lệnh đầu cài thư viện. Lệnh sau mở máy chủ web để phát triển.
 
 ```powershell
 npm.cmd --prefix web ci
 npm.cmd --prefix web run dev
 ```
 
-Mở địa chỉ Vite hiển thị. [web/src/firebase-config.json](web/src/firebase-config.json) chứa cấu hình Firebase client và khóa công khai Web Push. Có thể đặt `VITE_FIREBASE_WEB_PUSH_KEY` để thay khóa công khai.
-
-Vite chuyển tiếp `/api` đến Render. Đặt `UTECHAT_DEV_BACKEND` để dùng backend cục bộ. Bản phát hành đọc `VITE_BACKEND_URL` hoặc dùng Render mặc định.
+Mở địa chỉ mà PowerShell hiển thị. Theo mặc định, web ở chế độ phát triển gửi các yêu cầu `/api` tới Render. Nếu bạn đã chạy máy chủ UTEChat trên máy mình ở cổng 8787, đặt biến sau trong cùng cửa sổ PowerShell trước khi chạy web.
 
 ```powershell
-$env:UTECHAT_DEV_BACKEND='http://127.0.0.1:8787'
+$env:UTECHAT_DEV_BACKEND = 'http://127.0.0.1:8787'
 npm.cmd --prefix web run dev
 ```
 
-Trên iPhone, mở Safari rồi chọn Chia sẻ → Thêm vào Màn hình chính. Web Push cần iOS/iPadOS 16.4 trở lên, mở từ biểu tượng đã thêm và cấp quyền thông báo. Cuộc gọi cần micro/camera và web đang mở. Bản nháp, nền chat và một số tùy chọn hội thoại được lưu theo trình duyệt.
+Cấu hình Firebase dành cho trình duyệt nằm ở [web/src/firebase-config.json](web/src/firebase-config.json). Khi phát hành, `VITE_BACKEND_URL` chọn địa chỉ máy chủ và `VITE_FIREBASE_WEB_PUSH_KEY` thay khóa công khai dùng cho Web Push.
 
-## Số điện thoại và OTP
+### Android trên máy thật hoặc máy ảo
 
-Đăng nhập dùng số điện thoại và mật khẩu. Đăng ký, đổi hoặc đặt lại mật khẩu xác minh OTP trước khi lưu mật khẩu. Backend bật các endpoint với `UTECHAT_PHONE_AUTH_ENABLED=true`, kiểm tra chứng thực mới và tạo custom session cho UTEChat. Mật khẩu băm nằm trong collection riêng, quyền chat yêu cầu phiên được backend xác nhận.
+1. Mở thư mục gốc của dự án trong Android Studio và chờ **Gradle Sync**.
+2. Thêm ứng dụng có mã gói `com.example.utechat` vào Firebase. Tải tệp cấu hình và đặt vào `app/google-services.json`. Đăng ký dấu vân tay SHA-1 và SHA-256 của chứng thư ký app để thiết lập xác thực điện thoại.
+3. Tạo tệp `agora.local.properties` ở thư mục gốc. Thay `YOUR_AGORA_APP_ID` bằng App ID của dự án Agora đang được máy chủ sử dụng.
 
-| Chế độ | Nơi lấy mã | Phạm vi |
-| --- | --- | --- |
-| Firebase Authentication Emulator | Terminal đang chạy Emulator | Dữ liệu cục bộ |
-| Firebase Phone numbers for testing | Mã 6 số đã cấu hình cho số thử | Demo trên bản công khai |
+   ```properties
+   utechatAgoraAppId=YOUR_AGORA_APP_ID
+   utechatAgoraTokenServerUrl=https://utechat-test-backend.onrender.com/api/rtc-token
+   utechatUseBackendMedia=true
+   ```
 
-Quản lý số thử tại Firebase Console → Authentication → Sign-in method → Phone → Phone numbers for testing. Giữ mã riêng với nhóm demo. SMS thật cần billing và chịu hạn mức dịch vụ. Tham khảo [Phone Authentication](https://firebase.google.com/docs/auth/web/phone-auth) và [giới hạn Firebase](https://firebase.google.com/docs/auth/limits).
+4. Kết nối điện thoại qua USB và bật **USB debugging**, hoặc chọn máy ảo trong Android Studio. Chọn cấu hình **app** rồi bấm **Run**.
 
-### Demo OTP cục bộ
+Điện thoại thật dùng địa chỉ HTTPS của máy chủ. Máy ảo Android có thể truy cập máy chủ chạy trên laptop qua `http://10.0.2.2:8787/api/rtc-token`. Khi thiếu cấu hình Firebase, một số màn hình có thể chạy với dữ liệu mẫu. Kết bạn, thông báo, tệp và cuộc gọi cần dịch vụ tương ứng.
 
-Các lệnh dưới đây cần các tệp xác thực điện thoại trong workspace hoặc nhánh tương ứng. Cài dependency web/backend trước. Mở ba cửa sổ PowerShell tại thư mục gốc và chạy mỗi khối trong một cửa sổ.
+### Máy chủ UTEChat trên máy tính
 
-```powershell
-firebase.cmd emulators:start --only 'auth,firestore,database' --project demo-utechat
-```
-
-```powershell
-node server/call-token/test/phone-demo.cjs
-```
-
-```powershell
-$env:VITE_USE_EMULATORS='1'
-$env:UTECHAT_DEV_BACKEND='http://127.0.0.1:8879'
-npm.cmd --prefix web run dev
-```
-
-Đăng ký bằng số thử `+16505550101`, nhập mã hiện trong terminal Emulator. Backend demo hỗ trợ xác thực và chat cục bộ. Media và Agora cần backend tích hợp tương ứng.
-
-## Cấu hình backend
+Từ thư mục gốc, cài thư viện rồi chạy script cấu hình. Script hỏi Agora App ID, Agora App Certificate và đường dẫn đến tệp Firebase Admin của dự án UTEChat.
 
 ```powershell
 npm.cmd --prefix server/call-token ci
-cd server/call-token
+Set-Location server/call-token
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\configure.ps1
-npm.cmd start
 ```
 
-Trình cấu hình hỏi App ID, App Certificate và đường dẫn Firebase Admin JSON rồi tạo `.env` và `agora.local.properties`. Có thể tạo `.env` từ [mẫu cấu hình](server/call-token/.env.example). Với phần điện thoại, bổ sung `UTECHAT_PHONE_AUTH_ENABLED=true`.
+Script tạo `server/call-token/.env` cho máy chủ và `agora.local.properties` cho Android. Trong `.env`, bổ sung các biến cần thiết theo bảng hoặc dùng [tệp cấu hình mẫu](server/call-token/.env.example). Sau đó chạy `npm.cmd start` tại `server/call-token` và kiểm tra [địa chỉ sức khỏe máy chủ cục bộ](http://localhost:8787/healthz).
 
-| Biến | Vai trò |
+| Biến | Dùng để làm gì? |
 | --- | --- |
-| `PORT` | Cổng Node.js, mặc định 8787 |
-| `FIREBASE_PROJECT_ID` | Firebase project ID |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Đường dẫn Firebase Admin JSON trên server |
-| `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE` | Cấu hình cấp token Agora |
-| `SUPABASE_URL` | URL Supabase |
-| `SUPABASE_SECRET_KEY` hoặc `SUPABASE_SERVICE_ROLE_KEY` | Khóa lưu trữ riêng của backend |
-| `SUPABASE_STORAGE_BUCKET` | Bucket, mặc định `utechat-media` |
-| `UTECHAT_PHONE_AUTH_ENABLED` | Bật endpoint xác thực điện thoại |
-| `UTECHAT_LEGACY_EMAIL_ACCESS` | Cờ chuyển đổi tạm thời, để tắt trong chế độ chỉ dùng điện thoại |
+| `PORT`, `FIREBASE_PROJECT_ID` | Chọn cổng chạy, mặc định 8787, và dự án Firebase. Dự án demo công khai dùng mã `utechat-ab9d8`. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Trỏ tới tệp JSON tài khoản dịch vụ Firebase. Máy chủ dùng tệp này để ký phiên đăng nhập khi bật xác thực điện thoại. |
+| `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE` | Cho máy chủ cấp quyền truy cập cuộc gọi Agora. |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` hoặc `SUPABASE_SERVICE_ROLE_KEY` | Cho máy chủ lưu và lấy tệp trong Supabase. |
+| `SUPABASE_STORAGE_BUCKET` | Tên kho tệp, mặc định `utechat-media`. |
+| `UTECHAT_PHONE_AUTH_ENABLED=true` | Bật đăng ký, đăng nhập và đặt lại mật khẩu bằng số điện thoại. |
+| `UTECHAT_LEGACY_EMAIL_ACCESS` | Cờ tương thích với bản cũ. Để tắt khi chỉ dùng số điện thoại. |
 
-Firebase Admin JSON nằm ngoài repo. Backend điện thoại dùng service account để ký custom token. Khi báo `invalid_grant`, kiểm tra khóa, project ID và đồng hồ hệ thống. Điện thoại thật cần HTTPS. Android debug hỗ trợ token server local `http://10.0.2.2:8787/api/rtc-token`.
+Giữ tệp Firebase Admin JSON, Agora App Certificate, khóa Supabase, `.env` và tệp ký ứng dụng ngoài Git và các gói chia sẻ. [Danh sách tệp Git bỏ qua](.gitignore)
 
-### API chính
+### Các địa chỉ API thường dùng
 
-| Endpoint | Công dụng |
+Mã khai báo và xử lý các địa chỉ này nằm trong [backend.js](server/call-token/backend.js).
+
+| Địa chỉ | Công dụng |
 | --- | --- |
-| `GET /healthz` | Trạng thái cấu hình đã nạp |
-| `GET /api/phone-auth/status` | Trạng thái xác thực điện thoại |
-| `POST /api/phone-auth/login`, `/register`, `/reset` | Đăng nhập, đăng ký, đặt lại mật khẩu |
-| `POST /api/rtc-token` | Token cho thành viên cuộc gọi đã được chấp nhận |
-| `POST /api/call-invite`, `/api/message-notify` | Push từ bản ghi đã xác minh |
-| `GET/PUT /api/media`, `/api/voice`, `/api/avatar` | Ảnh chat, thoại, avatar |
-| `/api/moments`, `/api/moment`, `/api/moment-photo` | Đăng, xem và quản lý Tin |
-| `POST /api/group-delete` | Xóa nhóm theo quyền hiện tại |
-| `GET/PUT /api/attachment` | Tệp đính kèm khi đã phát hành phần multimedia |
+| `GET /healthz`, `GET /api/phone-auth/status` | Kiểm tra máy chủ và trạng thái xác thực số điện thoại. |
+| `POST /api/phone-auth/login`, `/api/phone-auth/register`, `/api/phone-auth/reset` | Đăng nhập, đăng ký và đặt lại mật khẩu. |
+| `POST /api/friends/lookup`, `POST /api/group-delete` | Tìm bạn theo số điện thoại và xóa nhóm theo quyền. |
+| `POST /api/rtc-token`, `/api/call-invite`, `/api/message-notify` | Cấp quyền vào cuộc gọi, báo cuộc gọi đến và báo tin nhắn. |
+| `GET/PUT /api/media`, `/api/voice`, `/api/avatar`, `/api/attachment` | Gửi hoặc tải ảnh chat, tin nhắn thoại, ảnh đại diện và tệp đính kèm. |
+| `/api/moments`, `/api/moment`, `/api/moment-photo` | Đăng, xem và quản lý Tin. |
 
-Ảnh chat tối đa 8 MiB, quota upload mặc định 32 MiB/tài khoản/ngày. Tệp PDF, DOCX, TXT tối đa 8 MiB khi backend hỗ trợ. Tin dùng JPEG tối đa 512 KiB. Backend kiểm tra kiểu dữ liệu, quyền thành viên và chống ghi đè object.
-
-## Triển khai Firebase và Render
-
-### Firebase
-
-Cấu hình Phone Authentication, domain hợp lệ và vùng của số thử. Đăng nhập Firebase CLI hoặc dùng Application Default Credentials trước khi triển khai.
-
-```powershell
-npm.cmd --prefix web run build
-firebase.cmd deploy --only hosting --project utechat-ab9d8
-```
-
-Sau khi kiểm thử rules
-
-```powershell
-firebase.cmd deploy --only firestore:rules,firestore:indexes,database --project utechat-ab9d8
-```
-
-`storage.rules` dùng khi dự án có Firebase Storage bucket. Bản thử sử dụng media qua backend và Supabase. Kiểm tra bucket và gói dịch vụ trước khi triển khai Firebase Storage.
-
-### Render và Supabase
-
-Dùng [render.yaml](render.yaml) làm cấu hình tham chiếu. Dịch vụ Node, Singapore, Free, Root Directory `server/call-token`, Build `npm ci --omit=dev`, Start `npm start`, Health Check `/healthz`.
-
-Lưu Firebase Admin JSON bằng Secret File `firebase-admin.json`, đặt `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-admin.json` và các biến máy chủ nêu trên. Chọn đúng commit, đợi Live rồi kiểm tra `/healthz` và `/api/phone-auth/status`. Dịch vụ thử triển khai thủ công, commit đang chạy có thể khác đầu nhánh kết nối.
-
-Supabase dùng bucket `utechat-media` riêng tư, giới hạn object và MIME phù hợp. Khi đổi domain web, cập nhật `WEB_ORIGINS` trong [backend.js](server/call-token/backend.js).
-
-Giữ Firebase Admin JSON, Agora Certificate, khóa Supabase, `.env`, keystore và signing properties ngoài Git và các gói chia sẻ. [`.gitignore`](.gitignore) liệt kê các cấu hình local và thư mục sinh tự động.
-
-## Dữ liệu và phân quyền
-
-| Đường dẫn | Nội dung |
-| --- | --- |
-| `users/{uid}` | Hồ sơ riêng |
-| `publicProfiles/{uid}` | Tên và avatar dùng cho danh bạ/tìm kiếm |
-| `friendships/{id}` | Lời mời và quan hệ bạn bè |
-| `conversations/{id}` | Thành viên, nhóm, preview và `readStates` |
-| `conversations/{id}/members/{uid}` | Vai trò trong nhóm |
-| `conversations/{id}/messages/{messageId}` | Nội dung, media, bình chọn, lịch sử gọi |
-| `calls/{callId}` | Người tham gia, kênh Agora và trạng thái cuộc gọi |
-| `users/{uid}/deviceTokens/{id}` | Token thiết bị, do server đọc |
-| Realtime Database `presence/{uid}` | Kết nối, hiển thị hoạt động và `lastSeen` |
-| Collection `backend*` | Mật khẩu băm, giới hạn thử, biên nhận và chống trùng, do server quản lý |
-
-ID chat riêng ổn định theo hai UID. ID quan hệ bạn bè dùng cặp UID đã sắp xếp. Tin nhắn giữ cùng ID khi gửi lại. Batch/transaction đồng bộ tin và preview. Mapper Android xử lý thời gian cũ dạng Number, Timestamp hoặc Date ở các trường được hỗ trợ.
-
-Quyền nhóm kiểm tra `participantIds` và `members/{uid}`. Người dùng chỉ sửa mốc đọc, phiếu bình chọn và biểu cảm của mình theo rules. Xóa tài khoản Firebase Authentication không tự xóa hồ sơ, bạn bè, tin nhắn hay media đã tạo. Cần xác định riêng phạm vi dọn từng loại dữ liệu.
-
-## Thông báo, đã đọc và cuộc gọi
-
-Backend gửi FCM sau khi xác minh tin/cuộc gọi và người nhận, chống gửi trùng và xử lý token hết hiệu lực. Event chứa `eventType`, người nhận và ID tin/hội thoại/cuộc gọi. Xem trước nội dung mặc định ẩn, bật trong Hồ sơ theo từng thiết bị.
-
-Android 13 trở lên cần quyền thông báo. Quyền full-screen, force-stop, giới hạn pin và hệ điều hành ảnh hưởng nhận cuộc gọi nền. Web iPhone cần ứng dụng trên màn hình chính và quyền push. Kiểm tra trên thiết bị thật khi mở app, chạy nền và mất mạng.
-
-Presence mặc định ẩn, cập nhật theo vòng đời và kết nối, sử dụng `onDisconnect` và `lastSeen`. Khi bật, rules cho tài khoản hợp lệ đọc trạng thái công khai. Phạm vi hiện tại chưa giới hạn theo quan hệ bạn bè.
-
-Mốc `readStates.{uid}` tăng theo tin thật trong hội thoại, không ghi đè mốc mới hơn. Đang xem lịch sử cũ không tự đánh dấu mọi tin mới là đã đọc. Danh sách chat dựa vào mốc này để định dạng tên và preview.
-
-Cuộc gọi dùng Firestore signaling và Agora media, đổ chuông 45 giây. Kết thúc/từ chối/bận/lỗi/hết hạn ghi transaction vào trạng thái cuộc gọi, tin `call_{callId}` và preview. ID cố định chống lịch sử trùng. Triển khai composite indexes để listener không phải đọc lịch sử rộng qua đường dự phòng.
+Máy chủ mặc định giới hạn tổng dung lượng tải lên 32 MiB mỗi tài khoản mỗi ngày. Tin dùng ảnh JPEG tối đa 512 KiB. Máy chủ kiểm tra định dạng, kích thước và quyền truy cập trước khi xử lý tệp.
 
 ## Kiểm thử
 
-Cài dependency từ thư mục gốc
+Từ thư mục gốc, cài các thư viện JavaScript cần để chạy kiểm thử.
 
 ```powershell
 npm.cmd ci
@@ -244,67 +151,93 @@ npm.cmd --prefix web ci
 npm.cmd --prefix server/call-token ci
 ```
 
+### Demo OTP cục bộ
+
+Firebase Emulator tạo mã để thử luồng đăng ký và đổi mật khẩu. Sau khi cài thư viện bằng các lệnh ở trên, chạy lệnh sau từ thư mục gốc và giữ cửa sổ PowerShell mở.
+
+```powershell
+npm.cmd run demo:otp
+```
+
+- **Web.** Mở [UTEChat OTP Demo](http://127.0.0.1:5178/).
+- **Android.** Trong Android Studio, chọn biến thể `otpDemo` cho module `app` ở **Build Variants** rồi bấm **Run** trên máy ảo. Ứng dụng hiển thị tên **UTEChat OTP Demo**. Trên Android 17, chọn **Cho phép** khi bản demo hỏi quyền truy cập mạng cục bộ để kết nối Firebase trên laptop.
+
+Nếu thử trên điện thoại Android qua USB, thêm `utechatOtpDemoHost=127.0.0.1` vào `local.properties`, đồng bộ Gradle và chuyển tiếp các cổng từ điện thoại về laptop.
+
+```powershell
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+foreach ($otpPort in 9099, 8080, 9000, 8879) {
+    & $adb reverse "tcp:$otpPort" "tcp:$otpPort"
+}
+```
+
+1. **Đăng ký.** Nhập số thử `+16505550101`, tên và mật khẩu rồi bấm **Gửi mã OTP**.
+2. **Lấy mã.** Tìm dòng mới nhất có số đó và cụm `use the code` trong PowerShell. Nhập mã 6 chữ số và bấm **Xác minh và tiếp tục**.
+3. **Đổi mật khẩu.** Vào **Hồ sơ → Đổi mật khẩu**, điền mật khẩu mới và bấm **Gửi mã OTP**. Lấy mã mới theo bước 2. Bạn cũng có thể thử **Quên mật khẩu** từ màn hình đăng nhập.
+
+Web cục bộ và biến thể Android `otpDemo` dùng chung tài khoản trong phiên chạy. Dữ liệu giả lập sẽ mất khi dừng lệnh. Nếu ứng dụng vẫn hiển thị phiên đăng nhập cũ, hãy đăng xuất rồi đăng ký lại bằng số thử.
+
+### Kiểm thử tự động
+
+Biên dịch Android, chạy kiểm thử tự động và tạo bản web để kiểm tra.
+
 ```powershell
 .\gradlew.bat :app:compileDebugJavaWithJavac :app:testDebugUnitTest
-npm.cmd --prefix server/call-token test
 npm.cmd --prefix web test
+npm.cmd --prefix server/call-token test
 npm.cmd --prefix web run build
 ```
 
-Kiểm thử rules trên dự án demo
+Hai lệnh dưới kiểm tra quyền dữ liệu và luồng OTP bằng môi trường giả lập `demo-utechat`.
 
 ```powershell
 firebase.cmd emulators:exec --only 'database,firestore,storage' --config firebase.rules-test.json --project demo-utechat 'node --test tests/firebase-rules.test.mjs'
-```
-
-Khi checkout có phần OTP, kiểm thử thêm đăng ký/đăng nhập/đặt lại mật khẩu
-
-```powershell
 firebase.cmd emulators:exec --only 'auth,firestore' --config firebase.rules-test.json --project demo-utechat 'node server/call-token/test/phone-auth-emulator.cjs'
 ```
 
-`firebase.rules-test.json` dùng Auth 19099, Firestore 18080, Database 19000 và Storage 19199. Demo web trong `firebase.json` dùng Auth 9099, Firestore 8080, Database 9000.
-
-### Storage Emulator
-
-Đường Firebase Storage của Android debug mặc định dùng `10.0.2.2:19199` khi được chọn. Backend media dùng URL server đã cấu hình. Chọn đúng đường media trước khi thử ảnh.
+Nếu chỉ cần thử đường lưu ảnh qua Firebase Storage trên Android, chạy lệnh dưới đây với [cấu hình Storage Emulator](firebase.storage-emulator.json).
 
 ```powershell
 firebase.cmd emulators:start --only 'auth,storage' --config firebase.storage-emulator.json --project demo-utechat
 ```
 
-`storage.emulator.rules` kiểm tra uploader, metadata, kiểu ảnh và kích thước cho Storage chạy độc lập. Quyền thành viên đầy đủ được kiểm bằng `storage.rules` cùng Firestore Emulator. Điện thoại cùng LAN có thể đặt host qua `utechatStorageEmulatorHost`. Chạy Storage Emulator không tự chuyển Auth/Firestore của app sang dữ liệu cục bộ.
+Android debug mặc định gọi `10.0.2.2:19199` khi chọn đường lưu này. Trên điện thoại cùng mạng nội bộ, có thể chỉ định máy chạy giả lập bằng thuộc tính Gradle `utechatStorageEmulatorHost`. Việc chạy Storage Emulator riêng không chuyển đăng nhập và dữ liệu chat sang môi trường giả lập.
 
-## Đóng gói Android
+## Phát hành bản cập nhật
 
-Chạy các lệnh dưới đây khi cần APK. Dự án tách `arm64-v8a` và `x86_64`. Ký bằng cùng key để các bản cập nhật cài tiếp được.
+### Web và quyền dữ liệu trên Firebase
+
+Đăng nhập Firebase CLI hoặc cấu hình tài khoản dịch vụ có quyền triển khai. Trong Firebase Authentication, bật đăng nhập bằng số điện thoại, thêm tên miền web vào danh sách được phép và cấu hình vùng cùng số thử cho bản demo. Xác nhận đúng mã dự án trước khi chạy lệnh. [Hướng dẫn xác thực điện thoại](https://firebase.google.com/docs/auth/web/phone-auth)
 
 ```powershell
-.\gradlew.bat assembleDebug
+npm.cmd --prefix web run build
+firebase.cmd deploy --only hosting --project utechat-ab9d8
 ```
 
-APK nằm trong `app/build/outputs/apk/debug/`, chọn kiến trúc phù hợp. Để tạo bản arm64 cho người thử khi backend sẵn sàng
+Nếu thay đổi cách kiểm tra quyền trong chat hoặc cấu hình truy vấn, chạy kiểm thử Firebase Emulator trước rồi triển khai các quy tắc và chỉ mục.
+
+```powershell
+firebase.cmd deploy --only 'firestore:rules,firestore:indexes,database' --project utechat-ab9d8
+```
+
+### Máy chủ và kho tệp
+
+- **Render.** Dịch vụ `utechat-test-backend` dùng thư mục `server/call-token` và kiểm tra `/healthz`. Xem [render.yaml](render.yaml) để lấy lệnh build, lệnh chạy và danh sách biến. Đặt Firebase Admin JSON trong Secret Files và trỏ `GOOGLE_APPLICATION_CREDENTIALS` tới `/etc/secrets/firebase-admin.json`.
+- **Supabase.** Dùng kho tệp riêng tư `utechat-media`. Cho phép đúng định dạng ảnh và tài liệu mà ứng dụng hỗ trợ, với dung lượng tối đa 8 MiB mỗi tệp. Đường lưu tệp của bản demo đi qua máy chủ UTEChat. [Quy tắc Firebase Storage](storage.rules) áp dụng khi sử dụng kho Firebase riêng.
+- **Kiểm tra sau khi triển khai.** Chọn đúng commit trên Render, đợi dịch vụ báo **Live**, rồi mở [trạng thái máy chủ](https://utechat-test-backend.onrender.com/healthz) và [trạng thái xác thực điện thoại](https://utechat-test-backend.onrender.com/api/phone-auth/status). Nếu đổi địa chỉ trang web, cập nhật danh sách địa chỉ được phép gọi API trong [backend.js](server/call-token/backend.js).
+
+### Tạo APK để chia sẻ trên Android
+
+Từ thư mục gốc, chạy script sau khi đã cấu hình khóa ký Android và máy chủ hoạt động. Script kiểm tra máy chủ, chạy kiểm thử và tạo `build/UTEChat-test.apk` cho điện thoại Android ARM64.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\build-tester.ps1 -BackendUrl https://utechat-test-backend.onrender.com
 ```
 
-Script kiểm tra backend, build, chạy unit test rồi tạo `build/UTEChat-test.apk`. Sao lưu riêng `.private/utechat-tester.jks` và `tester-signing.local.properties`. iPhone truy cập bản web qua Safari.
+Để tạo APK debug cho nhu cầu phát triển, chạy `.\gradlew.bat assembleDebug`. Các tệp nằm ở `app/build/outputs/apk/debug/` và được tách theo kiến trúc `arm64-v8a` hoặc `x86_64`. Dùng cùng khóa ký cho các bản cập nhật để người dùng có thể cài đè lên bản trước.
 
-## Giới hạn và xử lý lỗi
+## Phạm vi hiện tại
 
-| Hiện tượng | Kiểm tra |
-| --- | --- |
-| PowerShell chặn npm | Dùng `npm.cmd` |
-| OTP thử bị từ chối | Phone, số/mã thử và vùng số đã cấu hình |
-| `invalid_grant` | Đồng hồ, project ID, trạng thái khóa Firebase Admin |
-| Đăng ký trả 503 | Phiên bản backend, quyền Firebase và phương thức ký custom token |
-| Health hoạt động nhưng gọi chưa kết nối | Token Agora, thành viên, micro/camera và mạng hai bên |
-| Không thấy cuộc gọi đến | Quyền thông báo, token thiết bị, index và giới hạn nền |
-| Không tải media | Bucket, MIME, quota, thành viên và đường backend/Storage |
-| Render chậm sau thời gian nghỉ | Chờ dịch vụ Free khởi động lại |
-| Giao diện web cũ | Tải lại trang hoặc mở lại ứng dụng web |
+UTEChat hỗ trợ cuộc gọi giữa hai người. Gọi nhóm, chia sẻ màn hình và mã hóa đầu cuối chưa được triển khai. Ảnh cũ đã lưu trong Firebase Storage cần được chuyển riêng nếu muốn dùng Supabase.
 
-Render Free có thời gian nghỉ và giới hạn tài nguyên. Timer cuộc gọi được khôi phục khi server hoạt động lại, nên lịch sử hết hạn có thể ghi trễ. Outbox thông báo thử lại khi app mở nhưng không bảo đảm giao ngay nếu process bị dừng sau khi ghi tin.
-
-Media cũ trên Firebase Storage hoặc Emulator chưa tự chuyển sang Supabase. Gọi nhóm, chia sẻ màn hình và mã hóa đầu cuối chưa triển khai. Micro/loa, camera, Bluetooth, mạng yếu và thông báo nền cần thử trên thiết bị thật. Theo dõi quota trên dashboard trước khi tăng số người thử.
+Thông báo có thể đến trễ khi mất mạng, bị hệ điều hành hạn chế chạy nền hoặc khi máy chủ miễn phí đang khởi động. Nếu bỏ lỡ thông báo, người dùng có thể mở lại hội thoại để xem tin và lịch sử cuộc gọi.

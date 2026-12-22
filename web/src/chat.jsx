@@ -1,3 +1,4 @@
+import { getLocale, t } from './i18n'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowLeft, Bell, BellOff, Camera, Check, CheckCheck, ChevronRight, CircleAlert, Copy, RefreshCw,
@@ -32,7 +33,7 @@ async function convertPhoto(file) {
     canvas.height = Math.round(picture.naturalHeight * ratio)
     canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height)
     const result = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .86))
-    if (!result || result.size > 8 * 1024 * 1024) throw new Error('Ảnh phải nhỏ hơn 8 MB.')
+    if (!result || result.size > 8 * 1024 * 1024) throw new Error(t('Ảnh phải nhỏ hơn 8 MB.'))
     return result
   } finally { URL.revokeObjectURL(url) }
 }
@@ -55,7 +56,7 @@ function useRecorder(error) {
   const start = async () => {
     if (current.current) return
     if (!window.MediaRecorder?.isTypeSupported(voiceType)) {
-      error(new Error('Trình duyệt này chưa ghi được âm thanh AAC. Hãy dùng Safari hoặc Chrome mới.'))
+      error(new Error(t('Trình duyệt này chưa ghi được âm thanh AAC. Hãy dùng Safari hoặc Chrome mới.')))
       return
     }
     setBusy(true)
@@ -79,10 +80,10 @@ function useRecorder(error) {
         cleanup()
         if (!alive.current || discard) return
         const blob = new Blob(chunks, { type: voiceType })
-        if (blob.size > 524288) { error(new Error('Bản ghi quá lớn. Hãy thử ghi ngắn hơn.')); return }
+        if (blob.size > 524288) { error(new Error(t('Bản ghi quá lớn. Hãy thử ghi ngắn hơn.'))); return }
         if (blob.size && duration >= 350) setClip({ blob, durationMs: duration, url: URL.createObjectURL(blob) })
       }
-      selected.onerror = () => { discard = true; cleanup(); error(new Error('Ghi âm bị gián đoạn.')) }
+      selected.onerror = () => { discard = true; cleanup(); error(new Error(t('Ghi âm bị gián đoạn.'))) }
       const stop = () => {
         duration = Math.min(60_000, Date.now() - started)
         if (selected.state !== 'inactive') selected.stop()
@@ -130,19 +131,19 @@ function Attachment({ message, open }) {
   useEffect(() => {
     if (message.type === 'voice' && url) cardRef.current?.play().catch(() => {})
   }, [url, message.type])
-  if (failed) return <button className="text-button attachment" onClick={() => retry(value => value + 1)}>Tải lại {message.type === 'voice' ? 'tin nhắn thoại' : 'ảnh'}</button>
+  if (failed) return <button className="text-button attachment" onClick={() => retry(value => value + 1)}>{t("Tải lại")}{' '}{message.type === 'voice' ? t('tin nhắn thoại') : t('ảnh')}</button>
   if (message.type === 'voice') {
     if (!url) return <button className="text-button attachment voice-play" disabled={requested} onClick={() => setRequested(true)}><Mic size={18} />
-      {requested ? 'Đang tải…' : `Phát tin nhắn thoại · ${durationLabel(Math.ceil((message.durationMs || 0) / 1000))}`}</button>
+      {requested ? t('Đang tải…') : t`Phát tin nhắn thoại · ${durationLabel(Math.ceil((message.durationMs || 0) / 1000))}`}</button>
     return <audio controls src={url} ref={cardRef} preload="metadata" />
   }
-  return url ? <button className="image-preview" onClick={() => open({ type: 'image', url, message })}><img src={url} alt="Ảnh trong tin nhắn" /></button> :
-    <span className="attachment-placeholder"><Image size={22} /> Đang tải ảnh…</span>
+  return url ? <button className="image-preview" onClick={() => open({ type: 'image', url, message })}><img src={url} alt={t("Ảnh trong tin nhắn")} /></button> :
+    <span className="attachment-placeholder"><Image size={22} />{' '}{t("Đang tải ảnh…")}</span>
 }
 
 function FileAttachment({ message, error }) {
   const [loading, setLoading] = useState(false)
-  const name = message.fileName || message.content || 'Tệp đính kèm'
+  const name = message.fileName || message.content || t('Tệp đính kèm')
   const save = async () => {
     setLoading(true)
     try {
@@ -158,7 +159,7 @@ function FileAttachment({ message, error }) {
     finally { setLoading(false) }
   }
   return <button type="button" className="text-button attachment attachment-file" disabled={loading} onClick={save}>
-    <FileText size={18} aria-hidden="true" /><span>{loading ? 'Đang tải…' : name}</span>
+    <FileText size={18} aria-hidden="true" /><span>{loading ? t('Đang tải…') : name}</span>
   </button>
 }
 
@@ -170,7 +171,7 @@ function Quote({ conversation, reply, hidden, original, jump }) {
   }, [conversation, reply.id, original?.id, hidden])
   const suppressed = hidden || original?.type === 'recalled' || status === 'recalled'
   return <button className="quote" disabled={suppressed} onClick={() => jump(reply.id)}>
-    <strong>{suppressed ? 'Tin nhắn đã được xóa' : reply.name || 'Tin nhắn'}</strong>
+    <strong>{suppressed ? t('Tin nhắn đã được xóa') : reply.name || t('Tin nhắn')}</strong>
     {!suppressed && <span>{messagePreview({ type: reply.type, content: reply.text })}</span>}
   </button>
 }
@@ -194,7 +195,7 @@ function Bubble({ message, group, own, ownUid, person, replies, hidden, action, 
   const body = history ? <>
     <div className="call-record-top"><span className="call-record-icon">{history.media === 'video' ? <Video size={20} /> : <Phone size={20} />}</span>
       <span><strong>{history.title}</strong><time>{formatTime(message.sentAt)}</time></span></div>
-    <button className="callback-button" disabled={blocked} onClick={() => onCall(history.media)}>Gọi lại</button>
+    <button className="callback-button" disabled={blocked} onClick={() => onCall(history.media)}>{t("Gọi lại")}</button>
   </> : <>
     {group && !own && <strong className="sender">{person?.displayName || message.senderName}</strong>}
     {message.reply && <Quote conversation={id} reply={message.reply} original={replies.get(message.reply.id)} jump={jump}
@@ -204,7 +205,7 @@ function Bubble({ message, group, own, ownUid, person, replies, hidden, action, 
         const count = Object.values(message.pollVotes || {}).filter(value => value === i).length
         const chosen = message.pollVotes?.[ownUid] === i
         return <button key={i} aria-pressed={chosen} onClick={() => vote(id, message.id, i).catch(error)}>
-          <span>{option}</span><small>{count} phiếu</small>
+          <span>{option}</span><small>{count}{' '}{t("phiếu")}</small>
         </button>
       })}</div>
       : message.mediaPath && message.type === 'file' ? <FileAttachment {...{ message, error }} />
@@ -223,10 +224,10 @@ function Bubble({ message, group, own, ownUid, person, replies, hidden, action, 
         onPointerDown={start}
         onPointerMove={event => { if (point.current && Math.hypot(event.clientX - point.current[0], event.clientY - point.current[1]) > 10) cancel() }}
         onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}>{body}</div>
-      {summary.length > 0 && <button className="reaction-summary" aria-label="Cảm xúc" disabled={blocked} onClick={() => mine ? react(id, message.id, mine).catch(error) : action(message)}>
+      {summary.length > 0 && <button className="reaction-summary" aria-label={t("Cảm xúc")} disabled={blocked} onClick={() => mine ? react(id, message.id, mine).catch(error) : action(message)}>
         {summary.map(([emoji, count]) => <span key={emoji}>{emoji}{count > 1 ? count : ''}</span>)}</button>}
     </div>
-    <IconButton icon={Ellipsis} label="Tùy chọn tin nhắn" className="bubble-action" onClick={() => action(message)} />
+    <IconButton icon={Ellipsis} label={t("Tùy chọn tin nhắn")} className="bubble-action" onClick={() => action(message)} />
   </div>
 }
 
@@ -284,8 +285,8 @@ export function Chat({ conversation, user, title, people, hidden, draft, saveDra
     .sort((a, b) => a.sentAt - b.sentAt || a.id.localeCompare(b.id)), [unique, hidden, id])
   const bottom = messages.at(-1)
   const hasOnline = isOnline(presence)
-  const subtitle = group ? `${conversation.participantIds.length} thành viên` : hasOnline ? 'Đang hoạt động' :
-    presence?.visible === true ? 'Ngoại tuyến' : ''
+  const subtitle = group ? t`${conversation.participantIds.length} thành viên` : hasOnline ? t('Đang hoạt động') :
+    presence?.visible === true ? t('Ngoại tuyến') : ''
   const readCurrent = () => {
     if (!bottom || !near || document.visibilityState !== 'visible' || uiSeen.current === bottom.id) return
     uiSeen.current = bottom.id
@@ -326,7 +327,7 @@ export function Chat({ conversation, user, title, people, hidden, draft, saveDra
   }
   const jump = mid => {
     const element = document.getElementById(`msg-${mid}`)
-    if (!element) { notify('Cuộn lên và tải thêm tin nhắn để xem nội dung cũ hơn.'); return }
+    if (!element) { notify(t('Cuộn lên và tải thêm tin nhắn để xem nội dung cũ hơn.')); return }
     element.scrollIntoView({ block: 'center', behavior: 'smooth' })
     element.animate([{ backgroundColor: '#9fceff90' }, { backgroundColor: 'transparent' }], { duration: 1200 })
   }
@@ -347,7 +348,7 @@ export function Chat({ conversation, user, title, people, hidden, draft, saveDra
     } catch (failure) {
       if (title.peer && (failure.code === 'permission-denied' || failure.serverCode === 'contact-unavailable' ||
         failure.serverCode === 'forbidden') && await findIncomingBlock(title.peer)) {
-        const attempted = override ? messagePreview(override) : recorder.clip ? 'Tin nhắn thoại' : photo ? 'Hình ảnh' : file ? file.file.name : content
+        const attempted = override ? messagePreview(override) : recorder.clip ? t('Tin nhắn thoại') : photo ? t('Hình ảnh') : file ? file.file.name : content
         setBlockedAttempt(attempted)
         saveDraft(current => current === draft ? '' : current)
         setReply(null)
@@ -366,7 +367,7 @@ export function Chat({ conversation, user, title, people, hidden, draft, saveDra
       setFile(null)
       setPhoto({ blob, url: URL.createObjectURL(blob) })
       setMore(false)
-    } catch { error(new Error('Không mở được ảnh. Hãy chọn ảnh JPEG, PNG hoặc WebP dưới 8 MB.')) }
+    } catch { error(new Error(t('Không mở được ảnh. Hãy chọn ảnh JPEG, PNG hoặc WebP dưới 8 MB.'))) }
   }
   const attachFile = selected => {
     if (!selected) return
@@ -375,7 +376,7 @@ export function Chat({ conversation, user, title, people, hidden, draft, saveDra
     const contentType = dot > 0 && fileTypes.get(name.slice(dot + 1).toLowerCase())
     if (!contentType || name !== selected.name || name.length > 120 || /[\\/\p{Cc}\p{Cf}]/u.test(name)
         || !selected.size || selected.size > 8 * 1024 * 1024) {
-      error(new Error('Chọn tệp PDF, DOCX hoặc TXT có tên hợp lệ và dung lượng tối đa 8 MB.'))
+      error(new Error(t('Chọn tệp PDF, DOCX hoặc TXT có tên hợp lệ và dung lượng tối đa 8 MB.')))
       return
     }
     recorder.cancel()
@@ -401,18 +402,19 @@ export function Chat({ conversation, user, title, people, hidden, draft, saveDra
   }
   const filtered = search && keyword.trim()
     ? messages.filter(message => messagePreview(message).toLowerCase().includes(keyword.trim().toLowerCase())) : []
+  const closeSearch = () => { setSearch(false); setKeyword('') }
   return <section className={`chat ${settings.wallpaper || 'cloud'}`} aria-label={title.name}>
     <header className="chat-head">
-      <IconButton icon={ArrowLeft} label="Quay lại danh sách" className="chat-back" onClick={onBack} />
+      <IconButton icon={ArrowLeft} label={t("Quay lại danh sách")} className="chat-back" onClick={onBack} />
       <Avatar name={title.name} photo={title.photo} size={42} group={group} online={hasOnline} />
       <div className={`chat-title${hasOnline ? ' chat-title-online' : ''}`}>{title.peer ? <button className="chat-title-profile"
         onClick={() => showDialog({ type: 'peer-profile', uid: title.peer, conversationId: id })}>
         <h2>{title.name}</h2>{subtitle && <p>{subtitle}</p>}
       </button> : <><h2>{title.name}</h2>{subtitle && <p>{subtitle}</p>}</>}</div>
       <div className="chat-tools">
-        {!group && <><IconButton icon={Phone} label="Gọi thoại" onClick={() => call('audio')} disabled={blocked} />
-          <IconButton icon={Video} label="Gọi video" onClick={() => call('video')} disabled={blocked} /></>}
-        <IconButton icon={List} label="Tùy chọn hội thoại" onClick={() => showDialog({
+        {!group && <><IconButton icon={Phone} label={t("Gọi thoại")} onClick={() => call('audio')} disabled={blocked} />
+          <IconButton icon={Video} label={t("Gọi video")} onClick={() => call('video')} disabled={blocked} /></>}
+        <IconButton icon={List} label={t("Tùy chọn hội thoại")} onClick={() => showDialog({
           type: 'options', title, id, group, blocked, search: () => setSearch(true), settings, setSettings,
           previews: messages.filter(message => message.type === 'image').slice(-4).reverse(),
           stats: {
@@ -423,23 +425,31 @@ export function Chat({ conversation, user, title, people, hidden, draft, saveDra
       </div>
     </header>
     {search && <div className="message-search">
-      <Search size={18} /><input autoFocus placeholder="Tìm trong tin nhắn đã tải" aria-label="Tìm tin nhắn" value={keyword} onChange={event => setKeyword(event.target.value)} />
-      <IconButton icon={X} label="Đóng tìm tin nhắn" onClick={() => { setSearch(false); setKeyword('') }} />
-      {!!keyword.trim() && <div className="message-results">{filtered.length ? filtered.slice(-20).reverse().map(message =>
-        <button key={message.id} onClick={() => jump(message.id)}>{messagePreview(message)}<time>{formatTime(message.sentAt)}</time></button>)
-        : <p>Không tìm thấy trong các tin nhắn đã tải.</p>}</div>}
+      <Search size={18} /><input autoFocus placeholder={t("Tìm trong tin nhắn đã tải")} aria-label={t("Tìm tin nhắn")} value={keyword} onChange={event => setKeyword(event.target.value)} />
+      <IconButton icon={X} label={t("Đóng tìm tin nhắn")} onClick={closeSearch} />
+      {(keyword.trim() || hasMore) && <div className="message-results">
+        {!!keyword.trim() && (filtered.length ? filtered.slice().reverse().map(message =>
+          <button key={message.id} onClick={() => {
+            closeSearch()
+            requestAnimationFrame(() => jump(message.id))
+          }}><span>{messagePreview(message)}</span><time>{formatTime(message.sentAt)}</time></button>)
+          : <p role="status">{t("Không tìm thấy trong các tin nhắn đã tải.")}</p>)}
+        {hasMore && <button className="search-load-older" type="button" disabled={loadingOld || !online} onClick={loadOlder}>
+          {loadingOld ? t('Đang tải…') : t('Xem tin nhắn trước')}
+        </button>}
+      </div>}
     </div>}
     {pinned && !hidden.has(`${id}:${pinned.id}`) && <div className="pinned">
       <Pin size={17} /><button onClick={() => jump(pinned.id)}>{messagePreview(pinned)}</button>
-      <IconButton icon={X} label="Bỏ ghim tin nhắn" onClick={() => setPin(id, null).catch(error)} />
+      <IconButton icon={X} label={t("Bỏ ghim tin nhắn")} onClick={() => setPin(id, null).catch(error)} />
     </div>}
     <div className="chat-content">
-      {!online && <div className="connection-banner" role="status">Mất kết nối. Tin đang soạn được giữ lại.</div>}
-      <div className="messages" ref={log} onScroll={handleScroll} role="log" aria-label="Tin nhắn" aria-busy={!firstLoaded || undefined}>
+      {!online && <div className="connection-banner" role="status">{t("Mất kết nối. Tin đang soạn được giữ lại.")}</div>}
+      <div className="messages" ref={log} onScroll={handleScroll} role="log" aria-label={t("Tin nhắn")} aria-busy={!firstLoaded || undefined}>
         {hasMore && <button className="secondary load-older" disabled={loadingOld} onClick={loadOlder}>
           {loadingOld && <span className="chat-dots" aria-hidden="true"><i /><i /><i /></span>}
-          {loadingOld ? 'Đang tải…' : 'Xem tin nhắn trước'}</button>}
-        {firstLoaded && !messages.length && <Empty icon={MessageSquare} title="Bắt đầu trò chuyện" description="Gửi một lời chào để bắt đầu." />}
+          {loadingOld ? t('Đang tải…') : t('Xem tin nhắn trước')}</button>}
+        {firstLoaded && !messages.length && <Empty icon={MessageSquare} title={t("Bắt đầu trò chuyện")} description={t("Gửi một lời chào để bắt đầu.")} />}
         {!firstLoaded && <div className="chat-skeleton" aria-hidden="true">
           <span /><span /><span /><span />
         </div>}
@@ -455,38 +465,38 @@ export function Chat({ conversation, user, title, people, hidden, draft, saveDra
               action={openActions} open={showDialog} onCall={call} />
             {latestOwn && <div className={`receipt${seenByPeer ? ' receipt-seen' : ''}`}>
               {seenByPeer ? <CheckCheck size={15} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
-              {seenByPeer ? 'Đã xem' : 'Đã gửi'}
+              {seenByPeer ? t('Đã xem') : t('Đã gửi')}
             </div>}
           </div>
         })}
       </div>
-      {!firstLoaded && <span className="sr-only" role="status">Đang tải tin nhắn…</span>}
-      {!near && <IconButton icon={ArrowDown} className="to-latest" label="Tới tin nhắn mới nhất" onClick={scrollBottom} />}
+      {!firstLoaded && <span className="sr-only" role="status">{t("Đang tải tin nhắn…")}</span>}
+      {!near && <IconButton icon={ArrowDown} className="to-latest" label={t("Tới tin nhắn mới nhất")} onClick={scrollBottom} />}
     </div>
-    {blocked ? <div className="blocked-banner"><Shield size={18} /> Bạn đã chặn tài khoản này.</div> : <div className="composer-area">
+    {blocked ? <div className="blocked-banner"><Shield size={18} />{' '}{t("Bạn đã chặn tài khoản này.")}</div> : <div className="composer-area">
       {blockedAttempt !== null && <div className="blocked-attempt" role="status">
         <div className="bubble"><p>{blockedAttempt}</p></div>
-        <span>Bạn đã bị chặn</span><IconButton icon={X} label="Bỏ thông báo" onClick={() => setBlockedAttempt(null)} />
+        <span>{t("Bạn đã bị chặn")}</span><IconButton icon={X} label={t("Bỏ thông báo")} onClick={() => setBlockedAttempt(null)} />
       </div>}
-      {reply && !file && <div className="compose-preview"><Reply size={20} /><div><strong>Trả lời {reply.senderName || 'tin nhắn'}</strong><small>{messagePreview(reply)}</small></div>
-        <IconButton icon={X} label="Hủy trả lời" onClick={() => setReply(null)} /></div>}
-      {photo && <div className="compose-preview"><img src={photo.url} alt="" /><div><strong>Ảnh đính kèm</strong><small>Bấm gửi để chia sẻ ảnh</small></div>
-        <IconButton icon={X} label="Bỏ ảnh" onClick={() => setPhoto(null)} /></div>}
-      {file && <div className="compose-preview"><FileText size={20} /><div><strong>{file.file.name}</strong><small>Tệp đính kèm</small></div>
-        <IconButton icon={X} label="Bỏ tệp" disabled={sending} onClick={() => setFile(null)} /></div>}
+      {reply && !file && <div className="compose-preview"><Reply size={20} /><div><strong>{t("Trả lời")}{' '}{reply.senderName || t('tin nhắn')}</strong><small>{messagePreview(reply)}</small></div>
+        <IconButton icon={X} label={t("Hủy trả lời")} onClick={() => setReply(null)} /></div>}
+      {photo && <div className="compose-preview"><img src={photo.url} alt="" /><div><strong>{t("Ảnh đính kèm")}</strong><small>{t("Bấm gửi để chia sẻ ảnh")}</small></div>
+        <IconButton icon={X} label={t("Bỏ ảnh")} onClick={() => setPhoto(null)} /></div>}
+      {file && <div className="compose-preview"><FileText size={20} /><div><strong>{file.file.name}</strong><small>{t("Tệp đính kèm")}</small></div>
+        <IconButton icon={X} label={t("Bỏ tệp")} disabled={sending} onClick={() => setFile(null)} /></div>}
       {recorder.clip && <div className="compose-preview"><Mic size={20} /><audio src={recorder.clip.url} controls preload="metadata" />
-        <IconButton icon={X} label="Bỏ bản ghi" onClick={recorder.cancel} /></div>}
+        <IconButton icon={X} label={t("Bỏ bản ghi")} onClick={recorder.cancel} /></div>}
       {more && <div className="composer-tools">
-        <button className="secondary compact" onClick={() => photoInput.current?.click()}><Camera size={17} /> Chụp ảnh</button>
-        <button className="secondary compact" disabled={sending} onClick={() => fileInput.current?.click()}><Paperclip size={17} /> Đính kèm tệp</button>
-        <button className="secondary compact" onClick={() => showDialog({ type: 'poll', submit: data => sendMessage(id, data) })}>Tạo bình chọn</button>
+        <button className="secondary compact" onClick={() => photoInput.current?.click()}><Camera size={17} />{' '}{t("Chụp ảnh")}</button>
+        <button className="secondary compact" disabled={sending} onClick={() => fileInput.current?.click()}><Paperclip size={17} />{' '}{t("Đính kèm tệp")}</button>
+        <button className="secondary compact" onClick={() => showDialog({ type: 'poll', submit: data => sendMessage(id, data) })}>{t("Tạo bình chọn")}</button>
       </div>}
       <form className="composer" onSubmit={event => { event.preventDefault(); submit() }}>
-        {!recorder.recording && <IconButton icon={Smile} label="Biểu tượng cảm xúc" onClick={pickEmoji} />}
-        {recorder.recording ? <div className="recording" role="status"><span /> Đang ghi âm {durationLabel(recorder.elapsed)}
-          <IconButton icon={X} label="Hủy ghi âm" onClick={recorder.cancel} /></div>
+        {!recorder.recording && <IconButton icon={Smile} label={t("Biểu tượng cảm xúc")} onClick={pickEmoji} />}
+        {recorder.recording ? <div className="recording" role="status"><span />{' '}{t("Đang ghi âm")}{' '}{durationLabel(recorder.elapsed)}
+          <IconButton icon={X} label={t("Hủy ghi âm")} onClick={recorder.cancel} /></div>
           : <div className="composer-input" data-compose-value={draft}>
-            <textarea ref={text} aria-label="Tin nhắn" rows="1" maxLength={5000} value={draft} placeholder="Tin nhắn"
+            <textarea ref={text} aria-label={t("Tin nhắn")} rows="1" maxLength={5000} value={draft} placeholder={t("Tin nhắn")}
               onChange={event => saveDraft(event.target.value)} onKeyDown={event => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
                   event.preventDefault(); submit()
@@ -498,19 +508,19 @@ export function Chat({ conversation, user, title, people, hidden, draft, saveDra
           onChange={event => { attachFile(event.target.files[0]); event.target.value = '' }} />
         <input type="file" hidden accept="image/*" capture="environment" ref={photoInput}
           onChange={event => { attach(event.target.files[0]); event.target.value = '' }} />
-        {!recorder.recording && <IconButton icon={Ellipsis} label="Thêm tiện ích" onClick={() => setMore(!more)} aria-expanded={more} />}
-        <IconButton icon={recorder.recording ? Square : Mic} label={recorder.recording ? 'Dừng ghi âm' : 'Ghi âm'}
+        {!recorder.recording && <IconButton icon={Ellipsis} label={t("Thêm tiện ích")} onClick={() => setMore(!more)} aria-expanded={more} />}
+        <IconButton icon={recorder.recording ? Square : Mic} label={recorder.recording ? t('Dừng ghi âm') : t('Ghi âm')}
           disabled={recorder.busy || sending} onClick={() => {
             if (recorder.recording) recorder.stop()
             else { setPhoto(null); setFile(null); recorder.start() }
           }} />
-        {!recorder.recording && <IconButton icon={Image} label="Chọn ảnh" disabled={sending} onClick={() => imageInput.current?.click()} />}
-        {!recorder.recording && <button className="send-button" type="submit" aria-label="Gửi tin nhắn" title="Gửi tin nhắn"
+        {!recorder.recording && <IconButton icon={Image} label={t("Chọn ảnh")} disabled={sending} onClick={() => imageInput.current?.click()} />}
+        {!recorder.recording && <button className="send-button" type="submit" aria-label={t("Gửi tin nhắn")} title={t("Gửi tin nhắn")}
           aria-busy={sending || undefined} disabled={sending || !online || !(draft.trim() || photo || file || recorder.clip)}>
           {sending ? <span className="chat-dots" aria-hidden="true"><i /><i /><i /></span> : <Send size={19} aria-hidden="true" />}
         </button>}
       </form>
-      {sending && <span className="sr-only" role="status">Đang gửi tin nhắn…</span>}
+      {sending && <span className="sr-only" role="status">{t("Đang gửi tin nhắn…")}</span>}
     </div>}
   </section>
 }
@@ -524,33 +534,33 @@ export function MessageActions({ data, close, replace, confirm, error, notify, a
   const editable = message.type !== 'recalled' && !call
   const clip = () => {
     close()
-    navigator.clipboard.writeText(message.content).then(() => notify('Đã sao chép tin nhắn.')).catch(error)
+    navigator.clipboard.writeText(message.content).then(() => notify(t('Đã sao chép tin nhắn.'))).catch(error)
   }
   const perform = fn => { close(); fn().catch(error) }
-  return <Modal title={page === 'delete' ? 'Xóa tin nhắn' : page === 'more' ? 'Tùy chọn khác' : 'Tùy chọn tin nhắn'} onClose={close}
+  return <Modal title={page === 'delete' ? t('Xóa tin nhắn') : page === 'more' ? t('Tùy chọn khác') : t('Tùy chọn tin nhắn')} onClose={close}
     onBack={page !== 'main' ? () => setPage('main') : undefined} className="message-menu">
     {page === 'main' && <>
       {editable && !data.blocked && <div className="reaction-bar">{reactions.slice(0, 6).map(emoji =>
-        <button key={emoji} aria-label={`Thả cảm xúc ${emoji}`} onClick={() => perform(() => react(id, message.id, emoji))}>{emoji}</button>)}
-        <IconButton icon={Camera} label="Trả lời bằng ảnh" onClick={() => { data.photo(); close() }} />
-        <IconButton icon={Plus} label="Thêm cảm xúc" onClick={() => replace({ type: 'emoji', pick: emoji => react(id, message.id, emoji).catch(error) })} /></div>}
+        <button key={emoji} aria-label={t`Thả cảm xúc ${emoji}`} onClick={() => perform(() => react(id, message.id, emoji))}>{emoji}</button>)}
+        <IconButton icon={Camera} label={t("Trả lời bằng ảnh")} onClick={() => { data.photo(); close() }} />
+        <IconButton icon={Plus} label={t("Thêm cảm xúc")} onClick={() => replace({ type: 'emoji', pick: emoji => react(id, message.id, emoji).catch(error) })} /></div>}
       <div className="menu-preview">{messagePreview(message)}</div>
-      {editable && !data.blocked && optionRow(Reply, 'Trả lời', () => { close(); requestAnimationFrame(data.reply) })}
-      {editable && ['text', 'poll'].includes(message.type) && optionRow(Copy, 'Sao chép', clip)}
-      {optionRow(Ellipsis, 'Khác', () => setPage('more'))}
+      {editable && !data.blocked && optionRow(Reply, t('Trả lời'), () => { close(); requestAnimationFrame(data.reply) })}
+      {editable && ['text', 'poll'].includes(message.type) && optionRow(Copy, t('Sao chép'), clip)}
+      {optionRow(Ellipsis, t('Khác'), () => setPage('more'))}
     </>}
     {page === 'more' && <>
       {editable && allowForward && ['text', 'image', 'voice', 'poll'].includes(message.type) &&
-        optionRow(Forward, 'Chuyển tiếp', () => replace({ type: 'forward', sourceId: id, message }))}
-      {!data.own && editable && optionRow(Flag, 'Báo cáo', () => replace({ type: 'report', id, uid: message.senderId, messageId: message.id }))}
-      {editable && !data.blocked && optionRow(Pin, data.isPinned ? 'Bỏ ghim' : 'Ghim', () => perform(() => setPin(id, data.isPinned ? null : message.id)))}
-      {optionRow(Trash2, 'Xóa', () => setPage('delete'), true)}
+        optionRow(Forward, t('Chuyển tiếp'), () => replace({ type: 'forward', sourceId: id, message }))}
+      {!data.own && editable && optionRow(Flag, t('Báo cáo'), () => replace({ type: 'report', id, uid: message.senderId, messageId: message.id }))}
+      {editable && !data.blocked && optionRow(Pin, data.isPinned ? t('Bỏ ghim') : t('Ghim'), () => perform(() => setPin(id, data.isPinned ? null : message.id)))}
+      {optionRow(Trash2, t('Xóa'), () => setPage('delete'), true)}
     </>}
     {page === 'delete' && <>
-      {optionRow(Trash2, 'Xóa ở phía bạn', () => perform(() => hide(id, message.id)), true)}
-      {data.own && editable && optionRow(Trash2, 'Xóa với mọi người', () => confirm({
-        title: 'Xóa với mọi người', description: 'Tin nhắn sẽ hiện là đã thu hồi trong cuộc trò chuyện.',
-        label: 'Xóa với mọi người', danger: true, action: async () => { await recall(id, message.id); close() }
+      {optionRow(Trash2, t('Xóa ở phía bạn'), () => perform(() => hide(id, message.id)), true)}
+      {data.own && editable && optionRow(Trash2, t('Xóa với mọi người'), () => confirm({
+        title: t('Xóa với mọi người'), description: t('Tin nhắn sẽ hiện là đã thu hồi trong cuộc trò chuyện.'),
+        label: t('Xóa với mọi người'), danger: true, action: async () => { await recall(id, message.id); close() }
       }), true)}
     </>}
   </Modal>
@@ -570,15 +580,15 @@ export function ForwardDialog({ data, conversations, titleOf, close, error, noti
       if (original.type === 'poll') Object.assign(entry, { pollQuestion: original.pollQuestion,
         pollOptions: original.pollOptions, pollVotes: {} })
       await sendMessage(id, entry)
-      notify('Đã chuyển tiếp tin nhắn.')
+      notify(t('Đã chuyển tiếp tin nhắn.'))
       close()
     } catch (failure) { error(failure); setSending('') }
   }
-  return <Modal title="Chuyển tiếp tin nhắn" onClose={close}>
+  return <Modal title={t("Chuyển tiếp tin nhắn")} onClose={close}>
     {conversations.filter(row => row.id !== data.sourceId).map(row => {
       const name = titleOf(row)
       return <PersonRow key={row.id} person={{ displayName: name.name, photoUrl: name.photo }}>
-        <button className="primary compact" disabled={Boolean(sending)} onClick={() => send(row.id)}>{sending === row.id ? 'Đang gửi…' : 'Gửi'}</button></PersonRow>
+        <button className="primary compact" disabled={Boolean(sending)} onClick={() => send(row.id)}>{sending === row.id ? t('Đang gửi…') : t('Gửi')}</button></PersonRow>
     })}
   </Modal>
 }
@@ -586,14 +596,14 @@ export function ForwardDialog({ data, conversations, titleOf, close, error, noti
 export function ReportDialog({ data, close, error, notify }) {
   const [reason, setReason] = useState('spam')
   const [busy, setBusy] = useState(false)
-  return <Modal title="Báo cáo người dùng" onClose={close}><form className="stack" onSubmit={async event => {
+  return <Modal title={t("Báo cáo người dùng")} onClose={close}><form className="stack" onSubmit={async event => {
     event.preventDefault(); setBusy(true)
-    try { await reportUser(data.id, data.uid, reason, data.messageId); notify('Đã gửi báo cáo.'); close() }
+    try { await reportUser(data.id, data.uid, reason, data.messageId); notify(t('Đã gửi báo cáo.')); close() }
     catch (failure) { error(failure); setBusy(false) }
   }}>
-    <label>Lý do<select value={reason} onChange={event => setReason(event.target.value)}>
-      <option value="spam">Tin nhắn rác</option><option value="abuse">Quấy rối hoặc lạm dụng</option><option value="other">Lý do khác</option>
-    </select></label><button className="primary wide" disabled={busy}>Gửi báo cáo</button>
+    <label>{t("Lý do")}<select value={reason} onChange={event => setReason(event.target.value)}>
+      <option value="spam">{t("Tin nhắn rác")}</option><option value="abuse">{t("Quấy rối hoặc lạm dụng")}</option><option value="other">{t("Lý do khác")}</option>
+    </select></label><button className="primary wide" disabled={busy}>{t("Gửi báo cáo")}</button>
   </form></Modal>
 }
 
@@ -601,21 +611,21 @@ export function PollDialog({ data, close, error }) {
   const [question, setQuestion] = useState('')
   const [options, setOptions] = useState(['', ''])
   const [busy, setBusy] = useState(false)
-  return <Modal title="Tạo bình chọn" onClose={close}><form className="stack" onSubmit={async event => {
+  return <Modal title={t("Tạo bình chọn")} onClose={close}><form className="stack" onSubmit={async event => {
     event.preventDefault()
     const choices = options.map(value => value.trim()).filter(Boolean)
-    if (choices.length < 2 || new Set(choices).size !== choices.length) { error(new Error('Nhập ít nhất hai lựa chọn khác nhau.')); return }
+    if (choices.length < 2 || new Set(choices).size !== choices.length) { error(new Error(t('Nhập ít nhất hai lựa chọn khác nhau.'))); return }
     setBusy(true)
     try {
       await data.submit({ type: 'poll', content: question.trim(), pollQuestion: question.trim(), pollOptions: choices, pollVotes: {} })
       close()
     } catch (failure) { error(failure); setBusy(false) }
   }}>
-    <label>Câu hỏi<input autoFocus required maxLength={200} value={question} onChange={event => setQuestion(event.target.value)} /></label>
-    {options.map((option, i) => <label key={i}>Lựa chọn {i + 1}<input required maxLength={80} value={option}
+    <label>{t("Câu hỏi")}<input autoFocus required maxLength={200} value={question} onChange={event => setQuestion(event.target.value)} /></label>
+    {options.map((option, i) => <label key={i}>{t("Lựa chọn")}{' '}{i + 1}<input required maxLength={80} value={option}
       onChange={event => setOptions(options.map((value, j) => i === j ? event.target.value : value))} /></label>)}
-    {options.length < 6 && <button type="button" className="secondary" onClick={() => setOptions([...options, ''])}><Plus size={17} /> Thêm lựa chọn</button>}
-    <button className="primary wide" disabled={busy || !question.trim()}>Gửi bình chọn</button>
+    {options.length < 6 && <button type="button" className="secondary" onClick={() => setOptions([...options, ''])}><Plus size={17} />{' '}{t("Thêm lựa chọn")}</button>}
+    <button className="primary wide" disabled={busy || !question.trim()}>{t("Gửi bình chọn")}</button>
   </form></Modal>
 }
 
@@ -638,40 +648,40 @@ export function ChatOptions({ data, close, replace, confirm, error, openCommunit
     <input type="checkbox" role="switch" checked={Boolean(settings[key])} disabled={busy}
       onChange={event => change(key, event.target.checked)} />
   </label>
-  return <Modal title="Tùy chọn hội thoại" onClose={close} onBack={close} className="app-screen chat-options">
+  return <Modal title={t("Tùy chọn hội thoại")} onClose={close} onBack={close} className="app-screen chat-options">
     <div className="settings-hero"><Avatar name={title.name} photo={title.photo} size={80} group={group} /><strong>{title.name}</strong>
       <div className="chat-shortcuts">
-        {shortcut(Search, 'Tìm tin nhắn', () => { close(); data.search() })}
-        {group ? shortcut(Users, 'Thành viên', manage) : shortcut(UserRound, 'Xem hồ sơ', openProfile)}
-        {shortcut(PanelTop, 'Đổi hình nền', () => replace({ type: 'wallpaper', options: data }))}
-        {shortcut(settings.muted ? BellOff : Bell, settings.muted ? 'Bật thông báo tin nhắn' : 'Tắt thông báo tin nhắn',
+        {shortcut(Search, t('Tìm tin nhắn'), () => { close(); data.search() })}
+        {group ? shortcut(Users, t('Thành viên'), manage) : shortcut(UserRound, t('Xem hồ sơ'), openProfile)}
+        {shortcut(PanelTop, t('Đổi hình nền'), () => replace({ type: 'wallpaper', options: data }))}
+        {shortcut(settings.muted ? BellOff : Bell, settings.muted ? t('Bật thông báo tin nhắn') : t('Tắt thông báo tin nhắn'),
           () => change('muted', !settings.muted), { disabled: busy })}
       </div>
     </div>
     <div className="options-group">
-      {optionRow(Pencil, 'Đổi tên gợi nhớ', () => replace({ type: 'nickname', settings, setSettings }))}
-      {toggle(Star, 'Đánh dấu liên hệ nhanh', 'favorite')}
+      {optionRow(Pencil, t('Đổi tên gợi nhớ'), () => replace({ type: 'nickname', settings, setSettings }))}
+      {toggle(Star, t('Đánh dấu liên hệ nhanh'), 'favorite')}
     </div>
     <div className="options-group">
-      {optionRow(Image, 'Ảnh, tệp và liên kết đã chia sẻ', gallery)}
+      {optionRow(Image, t('Ảnh, tệp và liên kết đã chia sẻ'), gallery)}
       {previews.length > 0 && <div className="option-thumbnails">
         {previews.map(message => <Attachment key={message.id} message={message} open={() => replace({ type: 'image', message })} />)}
       </div>}
     </div>
     <div className="options-group">
-      {!group && optionRow(Users, `Tạo nhóm với ${title.name}`, () => replace({ type: 'create', selectedFirst: title.peer }))}
-      {optionRow(Users, 'Mở Cộng đồng', openCommunity)}
-      {toggle(Pin, 'Ghim hội thoại', 'pinned')}
-      {optionRow(Shield, 'Bảo vệ trò chuyện', () => replace({ type: 'info', title: 'Bảo vệ trò chuyện',
-      description: 'Quyền truy cập tin nhắn do Firebase kiểm soát theo tài khoản và thành viên hội thoại. UTEChat chưa hỗ trợ mã hóa đầu cuối.' }))}
-      {optionRow(HardDrive, 'Dung lượng trò chuyện', () => replace({ type: 'info', title: 'Dung lượng trò chuyện',
-      description: `Đã tải ${stats.count} tin nhắn, gồm ${stats.images} ảnh. Tệp đính kèm có tổng dung lượng ${(stats.bytes / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} KB.` }))}
+      {!group && optionRow(Users, t`Tạo nhóm với ${title.name}`, () => replace({ type: 'create', selectedFirst: title.peer }))}
+      {optionRow(Users, t('Mở Cộng đồng'), openCommunity)}
+      {toggle(Pin, t('Ghim hội thoại'), 'pinned')}
+      {optionRow(Shield, t('Bảo vệ trò chuyện'), () => replace({ type: 'info', title: t('Bảo vệ trò chuyện'),
+      description: t('Quyền truy cập tin nhắn do Firebase kiểm soát theo tài khoản và thành viên hội thoại. UTEChat chưa hỗ trợ mã hóa đầu cuối.') }))}
+      {optionRow(HardDrive, t('Dung lượng trò chuyện'), () => replace({ type: 'info', title: t('Dung lượng trò chuyện'),
+      description: t`Đã tải ${stats.count} tin nhắn, gồm ${stats.images} ảnh. Tệp đính kèm có tổng dung lượng ${(stats.bytes / 1024).toLocaleString(getLocale(), { maximumFractionDigits: 1 })} KB.` }))}
     </div>
     {!group && <div className="options-group">
-      {optionRow(Flag, 'Báo cáo', () => replace({ type: 'report', id, uid: title.peer }))}
-      {optionRow(Shield, blocked ? 'Bỏ chặn' : 'Chặn người dùng', () => {
+      {optionRow(Flag, t('Báo cáo'), () => replace({ type: 'report', id, uid: title.peer }))}
+      {optionRow(Shield, blocked ? t('Bỏ chặn') : t('Chặn người dùng'), () => {
         if (blocked) { blockUser(title.peer, false).then(close).catch(error); return }
-        confirm({ title: 'Chặn người dùng', description: 'Hai bạn sẽ không thể nhắn tin hoặc gọi điện cho nhau.', label: 'Chặn', danger: true,
+        confirm({ title: t('Chặn người dùng'), description: t('Hai bạn sẽ không thể nhắn tin hoặc gọi điện cho nhau.'), label: t('Chặn'), danger: true,
           action: async () => { await blockUser(title.peer, true); close() } })
       }, true)}
     </div>}
@@ -681,12 +691,12 @@ export function ChatOptions({ data, close, replace, confirm, error, openCommunit
 export function PeerProfile({ uid, close, error, chat, remove }) {
   const [person, setPerson] = useState(null)
   useEffect(() => watchPublicProfile(uid, setPerson, error), [uid, error])
-  return <Modal title="Trang cá nhân" onClose={close} onBack={close} className="app-screen">
+  return <Modal title={t("Trang cá nhân")} onClose={close} onBack={close} className="app-screen">
     <div className="settings-hero"><Avatar name={person?.displayName} photo={person?.photoUrl} size={80} />
-      <strong>{person?.displayName || 'Người dùng UTEChat'}</strong>
+      <strong>{person?.displayName || t('Người dùng UTEChat')}</strong>
       <div className="button-row">
-        <button className="primary" onClick={chat}>Nhắn tin</button>
-        <button className="danger" onClick={remove}>Xóa bạn</button>
+        <button className="primary" onClick={chat}>{t("Nhắn tin")}</button>
+        <button className="danger" onClick={remove}>{t("Xóa bạn")}</button>
       </div>
     </div>
   </Modal>
@@ -700,12 +710,12 @@ export function Gallery({ id, hidden, close, open, error }) {
   const files = visible.filter(row => row.type === 'file' && row.mediaPath)
   const links = [...new Set(visible.filter(row => row.type === 'text' && !row.id.startsWith('call_'))
     .flatMap(row => row.content?.match(/https?:\/\/[^\s<>"']+/gi) || []))]
-  return <Modal title="Ảnh, tệp và liên kết gần đây" onClose={close}>
+  return <Modal title={t("Ảnh, tệp và liên kết gần đây")} onClose={close}>
     {!!images.length && <div className="gallery">{images.map(message => <Attachment key={message.id} {...{ message, open }} />)}</div>}
-    {!!files.length && <><h3 className="section-label">Tệp</h3>{files.map(message =>
+    {!!files.length && <><h3 className="section-label">{t("Tệp")}</h3>{files.map(message =>
       <FileAttachment key={message.id} {...{ message, error }} />)}</>}
-    {!images.length && !files.length && !links.length && <Empty icon={Image} title="Chưa có ảnh, tệp hoặc liên kết gần đây" />}
-    {!!links.length && <><h3 className="section-label">Liên kết</h3>{links.map(link =>
+    {!images.length && !files.length && !links.length && <Empty icon={Image} title={t("Chưa có ảnh, tệp hoặc liên kết gần đây")} />}
+    {!!links.length && <><h3 className="section-label">{t("Liên kết")}</h3>{links.map(link =>
       <a className="shared-link" key={link} href={link} target="_blank" rel="noopener noreferrer">{link}</a>)}</>}
   </Modal>
 }
@@ -750,17 +760,17 @@ export function CallOverlay({ controller, uid, error }) {
   if (!call) return null
   const connected = controller.media.ready && Boolean(controller.media.audio || controller.media.video)
   const showPeer = !(video && controller.media.video)
-  return <dialog ref={modal} className={`call-overlay${incoming ? ' incoming-call' : ''}`} aria-label={video ? 'Cuộc gọi video' : 'Cuộc gọi thoại'} onCancel={event => event.preventDefault()}>
+  return <dialog ref={modal} className={`call-overlay${incoming ? ' incoming-call' : ''}`} aria-label={video ? t('Cuộc gọi video') : t('Cuộc gọi thoại')} onCancel={event => event.preventDefault()}>
     <div className="call-surface">
-      <header><span className="call-type">{video ? <Video size={20} /> : <Phone size={20} />}{video ? 'Cuộc gọi video' : 'Cuộc gọi thoại'}</span>
-        {controller.reconnecting && <p className="call-reconnecting" role="status">Mất kết nối. Đang kết nối lại…</p>}
+      <header><span className="call-type">{video ? <Video size={20} /> : <Phone size={20} />}{video ? t('Cuộc gọi video') : t('Cuộc gọi thoại')}</span>
+        {controller.reconnecting && <p className="call-reconnecting" role="status">{t("Mất kết nối. Đang kết nối lại…")}</p>}
       </header>
       {video && <div className="remote-video" ref={remote} />}
       {showPeer && <div className="call-person">
         <Avatar name={peer?.displayName} photo={peer?.photoUrl} size={100} />
-        <h2>{peer?.displayName || 'Người dùng UTEChat'}</h2>
-        <p>{incoming ? 'Cuộc gọi đến' : connected ? durationLabel(controller.seconds) :
-          call.status === 'accepted' ? 'Đang kết nối…' : 'Đang gọi…'}</p>
+        <h2>{peer?.displayName || t('Người dùng UTEChat')}</h2>
+        <p>{incoming ? t('Cuộc gọi đến') : connected ? durationLabel(controller.seconds) :
+          call.status === 'accepted' ? t('Đang kết nối…') : t('Đang gọi…')}</p>
       </div>}
       {!incoming && cameraOn && <div className="self-video">
         {controller.media.localTrack ? <div ref={local} /> :
@@ -768,19 +778,19 @@ export function CallOverlay({ controller, uid, error }) {
       </div>}
       <div className="call-buttons">
         {incoming ? <button className="call-button accept" disabled={controller.busy} onClick={controller.answer}>
-          {video ? <Video size={23} /> : <Phone size={23} />}<span>Trả lời</span></button> : <>
+          {video ? <Video size={23} /> : <Phone size={23} />}<span>{t("Trả lời")}</span></button> : <>
           <button className="call-button" disabled={controller.busy} onClick={controller.toggleMute}>
-            {controller.muted ? <MicOff size={23} /> : <Mic size={23} />}<span>{controller.muted ? 'Bật mic' : 'Tắt mic'}</span></button>
+            {controller.muted ? <MicOff size={23} /> : <Mic size={23} />}<span>{controller.muted ? t('Bật mic') : t('Tắt mic')}</span></button>
           <button className="call-button" disabled={controller.busy || !controller.media.ready || controller.reconnecting} onClick={controller.toggleVideo}>
-            {cameraOn ? <Video size={23} /> : <VideoOff size={23} />}<span>{cameraOn ? 'Tắt camera' : 'Bật camera'}</span></button>
+            {cameraOn ? <Video size={23} /> : <VideoOff size={23} />}<span>{cameraOn ? t('Tắt camera') : t('Bật camera')}</span></button>
           {controller.media.localTrack && <button className="call-button" disabled={controller.busy} onClick={controller.switchCamera}>
-            <RefreshCw size={23} /><span>Đổi camera</span></button>}
-          {connected && <button className="call-button" onClick={controller.playAudio}><Bell size={23} /><span>Phát âm thanh</span></button>}
+            <RefreshCw size={23} /><span>{t("Đổi camera")}</span></button>}
+          {connected && <button className="call-button" onClick={controller.playAudio}><Bell size={23} /><span>{t("Phát âm thanh")}</span></button>}
         </>}
         <button className="call-button hangup" disabled={controller.busy} onClick={controller.finish}><PhoneOff size={23} />
-          <span>{incoming ? 'Từ chối' : 'Kết thúc'}</span></button>
+          <span>{incoming ? t('Từ chối') : t('Kết thúc')}</span></button>
       </div>
-      {controller.busy && <p className="permission-status" role="status">Đang xử lý…</p>}
+      {controller.busy && <p className="permission-status" role="status">{t("Đang xử lý…")}</p>}
     </div>
   </dialog>
 }

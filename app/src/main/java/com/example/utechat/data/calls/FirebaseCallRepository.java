@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.example.utechat.R;
 import com.example.utechat.core.common.AppLanguage;
+import com.example.utechat.data.backend.PushOutbox;
 import com.example.utechat.domain.model.CallSession;
 import com.example.utechat.domain.repository.CallRepository;
 import com.google.firebase.auth.FirebaseAuth;
@@ -24,13 +25,16 @@ public final class FirebaseCallRepository implements CallRepository {
     private static final long RING_TIMEOUT_MS = 45_000L;
     private final Context context;
     private final FirebaseFirestore db;
+    private final CallClock clock;
     private final Map<String, ListenerRegistration> callListeners = new ConcurrentHashMap<>();
     private ListenerRegistration incomingRegistration;
     private long incomingGeneration;
+    private long incomingSnapshot;
 
     public FirebaseCallRepository(Context context) {
         this.context = context.getApplicationContext();
         db = FirebaseFirestore.getInstance();
+        clock = CallClock.get();
     }
 
     @Override public void createOutgoing(String conversationId, String mediaType, Callback callback) {
@@ -39,7 +43,7 @@ public final class FirebaseCallRepository implements CallRepository {
                 || !("audio".equals(mediaType) || "video".equals(mediaType))) {
             callback.onError(AppLanguage.text(context, R.string.call_invalid_conversation)); return;
         }
-        db.collection("conversations").document(conversationId).get()
+        clock.ready().onSuccessTask(unused -> db.collection("conversations").document(conversationId).get())
                 .addOnSuccessListener(parent -> {
                     Object members = parent.get("participantIds");
                     if (!parent.exists() || !"direct".equals(parent.getString("type"))
@@ -55,7 +59,7 @@ public final class FirebaseCallRepository implements CallRepository {
                     if (peer == null) { callback.onError(AppLanguage.text(context, R.string.call_invalid_conversation)); return; }
                     final String calleeUid = peer;
                     DocumentReference ref = db.collection("calls").document();
-                    long now = System.currentTimeMillis();
+                    long now = clock.now();
                     Map<String, Object> data = new HashMap<>();
                     data.put("conversationId", conversationId);
                     data.put("callerUid", user.getUid());
@@ -67,7 +71,10 @@ public final class FirebaseCallRepository implements CallRepository {
                     data.put("createdAt", now);
                     data.put("updatedAt", now);
                     data.put("expiresAt", now + RING_TIMEOUT_MS);
-                    ref.set(data).addOnSuccessListener(unused -> {
+                    var batch = db.batch();
+                    batch.set(ref, data);
+                    PushOutbox.write(db, batch, "call", conversationId, ref.getId(), user.getUid());
+                    batch.commit().addOnSuccessListener(unused -> {
                             com.example.utechat.data.backend.BackendEvents.call(context, ref.getId());
                             callback.onSuccess(new CallSession(ref.getId(), conversationId, user.getUid(), calleeUid,
                                     ref.getId(), mediaType, "ringing", now, now + RING_TIMEOUT_MS));
@@ -101,7 +108,7 @@ public final class FirebaseCallRepository implements CallRepository {
                             listenIncomingWithoutIndex(uid, listener, generation);
                         return;
                     }
-                    deliverIncoming(snapshot, uid, listener);
+                    deliverIncoming(snapshot, uid, listener, generation);
                 });
     }
 
@@ -118,19 +125,21 @@ public final class FirebaseCallRepository implements CallRepository {
                         android.util.Log.e("UTEChatCalls", "Incoming fallback failed: " + error.getCode());
                         return;
                     }
-                    deliverIncoming(snapshot, uid, listener);
+                    deliverIncoming(snapshot, uid, listener, generation);
                 });
     }
 
-    private void deliverIncoming(com.google.firebase.firestore.QuerySnapshot snapshot, String uid, IncomingListener listener) {
+    private void deliverIncoming(com.google.firebase.firestore.QuerySnapshot snapshot, String uid, IncomingListener listener, long generation) {
         if (snapshot == null) return;
-        if (com.example.utechat.BuildConfig.DEBUG) android.util.Log.d("UTEChatCalls", "Incoming snapshot: records=" + snapshot.size());
-        for (DocumentSnapshot document : snapshot.getDocuments()) {
-            CallSession call = map(document);
-            if (call == null || !uid.equals(call.calleeUid) || !"ringing".equals(call.status)) continue;
-            if (call.expiresAt > System.currentTimeMillis()) listener.onIncoming(call);
-            else updateStatus(call.id, "missed", new SilentCallback());
-        }
+        long revision = ++incomingSnapshot;
+        clock.ready().addOnSuccessListener(unused -> {
+            if (generation != incomingGeneration || revision != incomingSnapshot) return;
+            for (DocumentSnapshot document : snapshot.getDocuments()) {
+                CallSession call = map(document);
+                if (call != null && uid.equals(call.calleeUid) && "ringing".equals(call.status)
+                        && call.expiresAt > clock.now()) listener.onIncoming(call);
+            }
+        });
     }
 
     @Override public void updateStatus(String callId, String status, Callback callback) {
@@ -163,7 +172,10 @@ public final class FirebaseCallRepository implements CallRepository {
             String callee = doc.getString("calleeUid");
             if (!doc.exists() || uid == null || !(uid.equals(caller) || uid.equals(callee)))
                 throw new IllegalStateException("participant");
-            if (ringingOnly && !"ringing".equals(old)) return map(doc);
+            if (ringingOnly) {
+                Long expiresAt = doc.getLong("expiresAt");
+                if (!"ringing".equals(old) || expiresAt == null || clock.remaining(expiresAt) > 0) return map(doc);
+            }
             String nextStatus = ringingOnly ? (uid.equals(caller) ? "ended" : "missed") : inputStatus;
             // Both peers may finish at once, or retry after an acknowledgement is lost.
             // The first terminal transaction owns the single deterministic history row.
@@ -174,7 +186,7 @@ public final class FirebaseCallRepository implements CallRepository {
             DocumentReference conversation = db.collection("conversations").document(conversationId);
             DocumentSnapshot parent = transaction.get(conversation);
             DocumentSnapshot profile = transaction.get(db.collection("publicProfiles").document(uid));
-            long now = System.currentTimeMillis();
+            long now = clock.now();
             Long previousUpdate = doc.getLong("updatedAt");
             long timestamp = Math.max(now, previousUpdate == null ? 0 : previousUpdate);
             Long lastMessageAt = parent.getLong("lastMessageAt");
@@ -242,8 +254,4 @@ public final class FirebaseCallRepository implements CallRepository {
 
     @Override public void removeListener(String callId) { ListenerRegistration r = callListeners.remove(callId); if (r != null) r.remove(); }
     @Override public synchronized void stopIncomingListener() { incomingGeneration++; if (incomingRegistration != null) incomingRegistration.remove(); incomingRegistration = null; }
-    private static final class SilentCallback implements Callback {
-        @Override public void onSuccess(CallSession call) { }
-        @Override public void onError(String safeMessage) { }
-    }
 }
