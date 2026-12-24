@@ -245,7 +245,49 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\build-te
 Để tạo APK debug cho nhu cầu phát triển, chạy `.\gradlew.bat assembleDebug`. Các tệp nằm ở `app/build/outputs/apk/debug/` và được tách theo kiến trúc `arm64-v8a` hoặc `x86_64`. Dùng cùng khóa ký cho các bản cập nhật để người dùng có thể cài đè lên bản trước.
 
 ## Phạm vi hiện tại
-
+   
 UTEChat hỗ trợ cuộc gọi giữa hai người. Gọi nhóm, chia sẻ màn hình và mã hóa đầu cuối chưa được triển khai. Ảnh cũ đã lưu trong Firebase Storage cần được chuyển riêng nếu muốn dùng Supabase.
 
 Thông báo có thể đến trễ khi mất mạng, bị hệ điều hành hạn chế chạy nền hoặc khi máy chủ miễn phí đang khởi động. Nếu bỏ lỡ thông báo, người dùng có thể mở lại hội thoại để xem tin và lịch sử cuộc gọi.
+ 
+## Tài khoản demo
+
+01. Nguyễn Minh An
+    Số điện thoại: +14155550111
+    Mật khẩu: UHOKWBCAaQniNQhKhCaWhNMd
+
+02. Trần Ngọc Bảo Anh
+    Số điện thoại: +14155550177
+    Mật khẩu: -E8CQZmQJngJeqowY-77ou8f
+
+03. Lê Hoàng Gia Huy
+    Số điện thoại: +14155550191
+    Mật khẩu: dDEhO7p7PKLXNyhvpqEFr1_d
+
+04. Phạm Khánh Linh
+    Số điện thoại: +14155550154
+    Mật khẩu: Un90-BdHOAjlCEBrbSwtni2j
+
+05. Võ Quốc Bảo
+    Số điện thoại: +14155550151
+    Mật khẩu: D-NexSV57GBqw2Gm8BMaSNni
+
+06. Huỳnh Hải Yến
+    Số điện thoại: +14155550110
+    Mật khẩu: SIYeupNxKjam4KoXeSo-CmeY
+
+07. Đặng Tuấn Kiệt
+    Số điện thoại: +14155550152
+    Mật khẩu: mOerHqacm_4TDo0gLQ_Lk2cF
+
+08. Bùi Thảo Nguyên
+    Số điện thoại: +14155550176
+    Mật khẩu: oFjDw-gxKvCizTj0bcHUrhfy
+
+09. Phan Nhật Minh
+    Số điện thoại: +14155550138
+    Mật khẩu: Ar337K67RfKeGe3j__oytcrw
+
+10. Đỗ Phương Thảo
+    Số điện thoại: +14155550167
+    Mật khẩu: Z2j78EMXQCi4pZ9u4ZXnG35i
