@@ -2,13 +2,20 @@
 
 UTEChat là ứng dụng trò chuyện trên Android và trình duyệt. Bạn có thể nhắn tin với bạn bè, lập nhóm, gọi thoại hoặc video và chia sẻ ảnh trong mục **Tin**. Đây là dự án đồ án môn học.
 
-**[Mở UTEChat trên web](https://utechat-ab9d8.web.app/)** · [Chức năng](#utechat-làm-được-gì) · [Chạy mã nguồn](#chạy-mã-nguồn) · [Kiểm thử](#kiểm-thử)
+**[Mở UTEChat trên web](https://utechat-ab9d8.web.app/)** · [Cài APK để chấm bài](#hướng-dẫn-cài-apk) · [Chức năng](#utechat-làm-được-gì) · [Chạy mã nguồn](#chạy-mã-nguồn) · [Kiểm thử](#kiểm-thử)
 
 ## Dùng thử
 
 - **Máy tính.** Mở [UTEChat Web](https://utechat-ab9d8.web.app/) bằng trình duyệt.
 - **iPhone hoặc iPad.** Mở cùng địa chỉ bằng Safari. Để có biểu tượng UTEChat trên màn hình chính, chọn **Chia sẻ → Thêm vào Màn hình chính**.
 - **Android.** Tải APK ARM64 mới nhất cho Android 8 trở lên trong [GitHub Releases](https://github.com/akedam/UTECHAT/releases/latest). APK là tệp cài đặt dành cho thiết bị Android.
+
+### Hướng dẫn cài APK
+
+1. **Tải APK.** Trên điện thoại Android 8 trở lên dùng chip ARM64, tải [UTEChat 1.0.13](https://github.com/akedam/UTECHAT/releases/download/v1.0.13/UTEChat-1.0.13.apk).
+2. **Cài ứng dụng.** Mở tệp APK vừa tải và chọn **Cài đặt**. Nếu Android chặn bước này, chọn **Cho phép từ nguồn này** cho trình duyệt hoặc ứng dụng quản lý tệp đang mở APK, rồi quay lại để cài.
+3. **Khởi động máy chủ demo.** Mở [trang kiểm tra máy chủ `/healthz`](https://utechat-test-backend.onrender.com/healthz) bằng trình duyệt. Nếu thấy **Application loading**, đợi khoảng một phút rồi tải lại trang. Khi thấy `"status": "configured"`, máy chủ đã sẵn sàng và có thể đóng tab. Ai có đường dẫn cũng có thể mở trang này.
+4. **Đăng nhập và kiểm tra.** Mở UTEChat, nhập số điện thoại và mật khẩu của tài khoản demo do người nộp bài cung cấp. Để thử nhắn tin, gửi tệp hoặc gọi giữa hai người, dùng một tài khoản trên Android và tài khoản thứ hai trên [UTEChat Web](https://utechat-ab9d8.web.app/). Nếu chưa là bạn bè, gửi và chấp nhận lời mời trước.
 
 ### Bắt đầu trò chuyện
 
@@ -35,6 +42,7 @@ Khi nhóm đủ người, ứng dụng gợi ý nâng lên cộng đồng. Trư�
 
 | Hiện tượng | Cách kiểm tra |
 | --- | --- |
+| **Không đăng nhập được hoặc báo xác thực số điện thoại chưa khả dụng** | Mở [trang kiểm tra đăng nhập](https://utechat-test-backend.onrender.com/api/phone-auth/status). Nếu thấy `"enabled": true`, kiểm tra lại số điện thoại và mật khẩu demo. Nếu thấy `"enabled": false` hoặc trang vẫn báo lỗi sau khi chờ máy chủ khởi động, liên hệ người nộp bài. |
 | **Không nhận được OTP** | Nếu nhóm đã cấp số thử và mã OTP, hãy dùng đúng cặp số và mã được cấp. Nếu bạn đang chạy Firebase Emulator, xem [hướng dẫn lấy mã OTP cục bộ](#demo-otp-cục-bộ). |
 | **Cuộc gọi không có tiếng hoặc hình** | Kiểm tra kết nối và quyền micro, camera trên cả hai máy. Khi gọi trên web, giữ UTEChat mở. |
 | **Không thấy thông báo khi đóng ứng dụng** | Kiểm tra quyền thông báo. Trên Android, mở lại ứng dụng nếu đã chọn **Buộc dừng**. Chế độ tiết kiệm pin và quyền hiển thị cuộc gọi toàn màn hình có thể ảnh hưởng cách thiết bị báo. |
@@ -224,7 +232,7 @@ firebase.cmd deploy --only 'firestore:rules,firestore:indexes,database' --projec
 
 - **Render.** Dịch vụ `utechat-test-backend` dùng thư mục `server/call-token` và kiểm tra `/healthz`. Xem [render.yaml](render.yaml) để lấy lệnh build, lệnh chạy và danh sách biến. Đặt Firebase Admin JSON trong Secret Files và trỏ `GOOGLE_APPLICATION_CREDENTIALS` tới `/etc/secrets/firebase-admin.json`.
 - **Supabase.** Dùng kho tệp riêng tư `utechat-media`. Cho phép đúng định dạng ảnh và tài liệu mà ứng dụng hỗ trợ, với dung lượng tối đa 8 MiB mỗi tệp. Đường lưu tệp của bản demo đi qua máy chủ UTEChat. [Quy tắc Firebase Storage](storage.rules) áp dụng khi sử dụng kho Firebase riêng.
-- **Kiểm tra sau khi triển khai.** Chọn đúng commit trên Render, đợi dịch vụ báo **Live**, rồi mở [trạng thái máy chủ](https://utechat-test-backend.onrender.com/healthz) và [trạng thái xác thực điện thoại](https://utechat-test-backend.onrender.com/api/phone-auth/status). Nếu đổi địa chỉ trang web, cập nhật danh sách địa chỉ được phép gọi API trong [backend.js](server/call-token/backend.js).
+- **Kiểm tra sau khi triển khai.** Chọn đúng commit trên Render, đợi dịch vụ báo **Live**, rồi mở [trạng thái máy chủ](https://utechat-test-backend.onrender.com/healthz). Cách kiểm tra đăng nhập nằm trong mục [Nếu gặp lỗi khi dùng thử](#nếu-gặp-lỗi-khi-dùng-thử). Nếu đổi địa chỉ trang web, cập nhật danh sách địa chỉ được phép gọi API trong [backend.js](server/call-token/backend.js).
 
 ### Tạo APK để chia sẻ trên Android
 
